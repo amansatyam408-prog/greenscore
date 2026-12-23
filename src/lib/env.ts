@@ -1,0 +1,35 @@
+import { z } from "zod";
+
+const optionalString = z
+  .string()
+  .optional()
+  .transform((value) => value || undefined);
+
+const schema = z.object({
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, hostname: /.*/ }),
+  BETTER_AUTH_SECRET: z.string().min(32, "must be at least 32 characters"),
+  BETTER_AUTH_URL: optionalString,
+  GOOGLE_CLIENT_ID: optionalString,
+  GOOGLE_CLIENT_SECRET: optionalString,
+  ENABLE_PASSWORD_LOGIN: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  PREVIEW_HOSTS: z
+    .string()
+    .default("")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((host) => host.trim())
+        .filter(Boolean),
+    ),
+});
+
+const parsed = schema.safeParse(process.env);
+
+if (!parsed.success) {
+  throw new Error(`Invalid environment variables:\n${z.prettifyError(parsed.error)}`);
+}
+
+export const env = parsed.data;

@@ -1,0 +1,235 @@
+import "./load-env";
+import { randomUUID } from "node:crypto";
+import { hashPassword } from "better-auth/crypto";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
+import * as schema from "../src/db/schema";
+import type { ActionType } from "../src/lib/action-types";
+import { addDays, todayInIndia } from "../src/lib/dates";
+import { DEMO_ACCOUNTS, DEMO_PASSWORD } from "../src/lib/demo-accounts";
+import type { Role } from "../src/lib/roles";
+import { calculatePoints } from "../src/lib/scoring";
+
+const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
+if (!["localhost", "127.0.0.1"].includes(databaseUrl.hostname)) {
+  throw new Error("Seeding replaces all data, so it only runs against a local database.");
+}
+
+type SeedAction = [
+  email: string,
+  type: ActionType,
+  status: "pending" | "approved" | "rejected",
+  daysAgo: number,
+  participants: number,
+  locationName: string,
+  description: string,
+];
+
+const people: { name: string; email: string; role: Role; city: string; isPublic?: boolean }[] = [
+  ...DEMO_ACCOUNTS,
+  { name: "Ravi Prasad", email: "ravi@greenscore.test", role: "citizen", city: "Patna" },
+  { name: "Meera Iyer", email: "meera@greenscore.test", role: "citizen", city: "Indore" },
+  { name: "Sana Khatoon", email: "sana@greenscore.test", role: "citizen", city: "Gaya" },
+  {
+    name: "Vikram Singh",
+    email: "vikram@greenscore.test",
+    role: "citizen",
+    city: "Patna",
+    isPublic: false,
+  },
+];
+
+const actions: SeedAction[] = [
+  [
+    "citizen@greenscore.test",
+    "community_cleanup",
+    "approved",
+    24,
+    9,
+    "Gandhi Ghat",
+    "Collected plastic wrappers and bottles from the ghat steps after the evening aarti.",
+  ],
+  [
+    "citizen@greenscore.test",
+    "tree_planting",
+    "approved",
+    17,
+    6,
+    "Eco Park, Gate 2",
+    "Planted 12 neem and jamun saplings along the inner walking path with tree guards.",
+  ],
+  [
+    "citizen@greenscore.test",
+    "waste_segregation",
+    "approved",
+    9,
+    3,
+    "Kankarbagh, Road 11",
+    "Set up separate wet and dry bins for our lane and labelled them in Hindi.",
+  ],
+  [
+    "citizen@greenscore.test",
+    "awareness_drive",
+    "rejected",
+    6,
+    1,
+    "Boring Road",
+    "Spoke to a few shopkeepers about using less plastic packaging.",
+  ],
+  [
+    "citizen@greenscore.test",
+    "community_cleanup",
+    "pending",
+    1,
+    4,
+    "Rajendra Nagar park",
+    "Cleared broken glass and food packets from the children's play area.",
+  ],
+  [
+    "ravi@greenscore.test",
+    "community_cleanup",
+    "approved",
+    21,
+    14,
+    "Digha Ghat",
+    "Removed about eight sacks of puja waste and plastic from the river bank.",
+  ],
+  [
+    "ravi@greenscore.test",
+    "tree_planting",
+    "approved",
+    12,
+    2,
+    "Patna College grounds",
+    "Watered and mulched thirty young trees planted during the monsoon.",
+  ],
+  [
+    "ravi@greenscore.test",
+    "water_conservation",
+    "approved",
+    5,
+    5,
+    "Anisabad",
+    "Repaired two leaking public taps and cleaned the drain around them.",
+  ],
+  [
+    "ravi@greenscore.test",
+    "community_cleanup",
+    "approved",
+    3,
+    11,
+    "Digha Ghat",
+    "Second weekend cleanup, focused on thermocol plates near the parking area.",
+  ],
+  [
+    "meera@greenscore.test",
+    "waste_segregation",
+    "approved",
+    19,
+    22,
+    "Vijay Nagar",
+    "Ran a door-to-door segregation round with volunteers across four buildings.",
+  ],
+  [
+    "meera@greenscore.test",
+    "awareness_drive",
+    "approved",
+    8,
+    40,
+    "Government School, Palasia",
+    "Taught two classes how to compost kitchen waste using a clay pot.",
+  ],
+  [
+    "meera@greenscore.test",
+    "community_cleanup",
+    "pending",
+    2,
+    16,
+    "Pipliyapala Lake",
+    "Picked up litter from the lake walking track with a morning walkers' group.",
+  ],
+  [
+    "sana@greenscore.test",
+    "water_conservation",
+    "approved",
+    14,
+    7,
+    "Phalgu riverside",
+    "Cleared silt from a rainwater recharge pit before the winter showers.",
+  ],
+  [
+    "sana@greenscore.test",
+    "tree_planting",
+    "pending",
+    1,
+    1,
+    "Magadh University campus",
+    "Planted five guava saplings behind the library and fenced them with bamboo.",
+  ],
+  [
+    "vikram@greenscore.test",
+    "tree_planting",
+    "approved",
+    11,
+    3,
+    "Ashiana Nagar",
+    "Replaced four dead roadside saplings and added fresh soil and supports.",
+  ],
+];
+
+const pool = new Pool({ connectionString: databaseUrl.href });
+const db = drizzle(pool, { schema });
+
+try {
+  const passwordHash = await hashPassword(DEMO_PASSWORD);
+  const today = todayInIndia();
+
+  await db.transaction(async (tx) => {
+    await tx.delete(schema.auditLog);
+    await tx.delete(schema.user);
+
+    const userIds = new Map<string, string>();
+    for (const person of people) {
+      const id = randomUUID();
+      userIds.set(person.email, id);
+      await tx.insert(schema.user).values({ id, emailVerified: true, ...person });
+      await tx.insert(schema.account).values({
+        id: randomUUID(),
+        accountId: id,
+        providerId: "credential",
+        userId: id,
+        password: passwordHash,
+      });
+    }
+
+    for (const [email, type, status, daysAgo, participants, locationName, description] of actions) {
+      const userId = userIds.get(email)!;
+      const occurredOn = addDays(today, -daysAgo);
+      const [action] = await tx
+        .insert(schema.ecoAction)
+        .values({
+          userId,
+          type,
+          status,
+          participants,
+          locationName,
+          description,
+          occurredOn,
+          createdAt: new Date(`${occurredOn}T12:00:00Z`),
+        })
+        .returning({ id: schema.ecoAction.id });
+
+      if (status === "approved") {
+        await tx.insert(schema.pointEntry).values({
+          userId,
+          actionId: action!.id,
+          points: calculatePoints({ type, participants }).total,
+        });
+      }
+    }
+  });
+
+  console.log(`Seeded ${people.length} people and ${actions.length} actions.`);
+} finally {
+  await pool.end();
+}
