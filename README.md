@@ -33,22 +33,24 @@ npm run dev
 
 Open http://localhost:3000 and sign in with a test account from the login page.
 
-Photos are saved in `.data/uploads`. To use S3-compatible storage instead, fill in the `S3_*`
+Photos are saved in `.data/uploads`. To use S3-compatible storage instead, fill in the `AWS_*`
 variables in `.env.local`. This is required on Vercel. The sample photos are drawings made by
 `scripts/sample-photo.ts`.
 
 ## Deploy to Vercel
 
 `vercel.json` runs new migrations before each build and keeps the app in Singapore, so create the
-Neon project in the same region. Set these variables in the Vercel project:
+Neon project in the same region. Neon's
+Vercel integration sets `DATABASE_URL` and the `AWS_*` variables. The build creates the private photo
+bucket. These variables are used:
 
-| Variable                                   | Value                                                |
-| ------------------------------------------ | ---------------------------------------------------- |
-| `DATABASE_URL`                             | Pooled connection string from Neon                   |
-| `BETTER_AUTH_SECRET`                       | At least 32 random characters                        |
-| `S3_*`                                     | Endpoint, region, bucket and keys of the photo store |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in                                       |
-| `ENABLE_PASSWORD_LOGIN`                    | `true` on test sites only                            |
+| Variable                                   | Value                                        |
+| ------------------------------------------ | -------------------------------------------- |
+| `DATABASE_URL`                             | Pooled connection string from Neon           |
+| `BETTER_AUTH_SECRET`                       | At least 32 random characters                |
+| `AWS_*`                                    | Endpoint, region and keys of the photo store |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in                               |
+| `ENABLE_PASSWORD_LOGIN`                    | `true` on test sites only                    |
 
 New accounts are citizens. Make the first admin with
 `update "user" set role = 'admin' where email = '…'`. Admins assign the other roles in the app.

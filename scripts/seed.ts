@@ -19,8 +19,8 @@ if (!["localhost", "127.0.0.1"].includes(databaseUrl.hostname)) {
   throw new Error("Seeding replaces all data, so it only runs against a local database.");
 }
 
-if (process.env.S3_BUCKET) {
-  throw new Error("Seeding writes sample photos, so unset the S3_* variables first.");
+if (process.env.AWS_ENDPOINT_URL_S3) {
+  throw new Error("Seeding writes sample photos, so unset AWS_ENDPOINT_URL_S3 first.");
 }
 
 /** Left incomplete to show what a citizen sees when photos are missing. */

@@ -7,6 +7,9 @@ type Storage = {
   put(key: string, body: Buffer): Promise<void>;
   get(key: string): Promise<Uint8Array<ArrayBuffer> | null>;
   delete(key: string): Promise<void>;
+  /** Creates the bucket or folder if it is missing. */
+  prepare(): Promise<void>;
+  isReady(): Promise<boolean>;
 };
 
 function createLocalStorage(): Storage {
@@ -29,6 +32,12 @@ function createLocalStorage(): Storage {
     async delete(key) {
       await rm(resolve(key), { force: true });
     },
+    async prepare() {
+      await mkdir(root, { recursive: true });
+    },
+    async isReady() {
+      return true;
+    },
   };
 }
 
@@ -45,10 +54,10 @@ function createS3Storage(config: {
     region: config.region,
     service: "s3",
   });
-  const urlFor = (key: string) => `${config.endpoint.replace(/\/$/, "")}/${config.bucket}/${key}`;
+  const bucketUrl = `${config.endpoint.replace(/\/$/, "")}/${config.bucket}`;
 
   async function request(method: string, key: string, body?: Buffer) {
-    const response = await client.fetch(urlFor(key), {
+    const response = await client.fetch(`${bucketUrl}/${key}`, {
       method,
       body: body && new Uint8Array(body),
       headers: body && { "content-type": "image/webp" },
@@ -71,29 +80,43 @@ function createS3Storage(config: {
     async delete(key) {
       await request("DELETE", key);
     },
+    async prepare() {
+      if (await this.isReady()) return;
+      const response = await client.fetch(bucketUrl, { method: "PUT" });
+      if (!response.ok) {
+        throw new Error(`Could not create the photo bucket. Status ${response.status}`);
+      }
+    },
+    async isReady() {
+      const response = await client.fetch(bucketUrl, { method: "HEAD" });
+      return response.ok;
+    },
   };
 }
 
 function createStorage(): Storage {
-  const { S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY } = env;
+  const { AWS_ENDPOINT_URL_S3, AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY } = env;
 
-  if (S3_ENDPOINT && S3_REGION && S3_BUCKET && S3_ACCESS_KEY_ID && S3_SECRET_ACCESS_KEY) {
+  if (AWS_ENDPOINT_URL_S3 && AWS_REGION && AWS_ACCESS_KEY_ID && AWS_SECRET_ACCESS_KEY) {
     return createS3Storage({
-      endpoint: S3_ENDPOINT,
-      region: S3_REGION,
-      bucket: S3_BUCKET,
-      accessKeyId: S3_ACCESS_KEY_ID,
-      secretAccessKey: S3_SECRET_ACCESS_KEY,
+      endpoint: AWS_ENDPOINT_URL_S3,
+      region: AWS_REGION,
+      bucket: env.PHOTO_BUCKET,
+      accessKeyId: AWS_ACCESS_KEY_ID,
+      secretAccessKey: AWS_SECRET_ACCESS_KEY,
     });
   }
 
   // Vercel's disk is temporary, so photos saved there would silently disappear.
-  if (process.env.VERCEL) throw new Error("Set the S3_* variables to store photos on Vercel.");
+  if (process.env.VERCEL) throw new Error("Set the AWS_* variables to store photos on Vercel.");
   return createLocalStorage();
 }
 
 let storage: Storage | undefined;
 const getStorage = () => (storage ??= createStorage());
+
+export const preparePhotoStorage = () => getStorage().prepare();
+export const isPhotoStorageReady = () => getStorage().isReady();
 
 export type PhotoSize = "full" | "thumbnail";
 

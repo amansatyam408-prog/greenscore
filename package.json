@@ -17,6 +17,7 @@
     "db:start": "tsx scripts/local-db.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
+    "storage:prepare": "tsx scripts/prepare-storage.ts",
     "db:seed": "tsx scripts/seed.ts",
     "format": "prettier --write ."
   },
