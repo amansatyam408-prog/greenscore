@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-anek), system-ui, sans-serif;
+
+  --color-mist: #edf2ee;
+  --color-surface: #ffffff;
+  --color-line: #cfdad3;
+  --color-ink: #12241c;
+  --color-muted: #506158;
+  --color-leaf: #0c6846;
+  --color-leaf-deep: #083d2a;
+  --color-leaf-soft: #dcebe2;
+  --color-marigold: #f5a81c;
+  --color-marigold-soft: #fdeecb;
+  --color-marigold-ink: #734600;
+  --color-clay: #a83a1c;
+  --color-clay-soft: #f8e2db;
+  --color-tier-silver: #75868c;
+  --color-tier-gold: #c98500;
+  --color-tier-diamond: #1f7a99;
+
+  --radius-control: 6px;
+  --radius-panel: 10px;
+}
+
+@layer base {
+  html {
+    background: var(--color-mist);
+    color: var(--color-ink);
+    font-size: 106.25%;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    min-height: 100dvh;
+    line-height: 1.5;
+  }
+
+  h1,
+  h2,
+  h3 {
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-marigold);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* Anek's width axis: condensed for large headings, normal for reading. */
+@utility heading {
+  font-stretch: 82%;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+@utility figures {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
