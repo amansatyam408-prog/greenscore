@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { TierBadge } from "@/components/tier-badge";
 import { ACTION_TYPE_DETAILS, ACTION_TYPES } from "@/lib/action-types";
+import { APPEAL_WINDOW_DAYS } from "@/lib/review";
 import { calculatePoints, TIERS } from "@/lib/scoring";
 import { MAX_ACTION_AGE_DAYS } from "@/lib/validation";
 
@@ -22,6 +23,14 @@ const rules = [
   {
     title: "Points come after approval",
     text: "Pending and rejected actions add nothing to a score.",
+  },
+  {
+    title: "A rejection always has a reason",
+    text: `You can appeal once within ${APPEAL_WINDOW_DAYS} days, and a different moderator decides.`,
+  },
+  {
+    title: "Nobody reviews their own work",
+    text: "That includes moderators and admins. Every decision is recorded with who made it.",
   },
   {
     title: "Every point can be traced",

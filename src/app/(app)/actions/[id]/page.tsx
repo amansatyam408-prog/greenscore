@@ -12,13 +12,14 @@ import { getPhotoLabel, type LocationSource } from "@/lib/evidence";
 import { distanceBetween, formatDistance } from "@/lib/geo";
 import type { Role } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
-import { getActionForViewer } from "@/server/queries/actions";
+import { getActionForViewer, type ActionDetails } from "@/server/queries/actions";
 import { WithdrawButton } from "../withdraw-button";
+import { AppealForm } from "./appeal-form";
 import { PhotoForm } from "./photo-form";
+import { ReviewHistory } from "./review-history";
+import { ReviewPanel } from "./review-panel";
 
 export const metadata: Metadata = { title: "Action" };
-
-type ActionDetails = NonNullable<Awaited<ReturnType<typeof getActionForViewer>>>;
 
 const SOURCE_LABELS: Record<LocationSource, string> = {
   device: "Phone location",
@@ -76,6 +77,14 @@ export default async function ActionPage({ params, searchParams }: PageProps<"/a
 
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_19rem]">
         <div className="grid gap-5">
+          <ReviewHistory action={action} />
+
+          {action.appealDeadline && (
+            <Panel title="Appeal this decision">
+              <AppealForm actionId={action.id} deadline={formatDate(action.appealDeadline)} />
+            </Panel>
+          )}
+
           {action.photos.length > 0 && (
             <Panel className="grid gap-4 p-4 sm:grid-cols-2">
               {action.photos.map((photo) => {
@@ -117,6 +126,8 @@ export default async function ActionPage({ params, searchParams }: PageProps<"/a
           <Panel title="What was done">
             <p className="max-w-[65ch] p-5 break-words">{action.description}</p>
           </Panel>
+
+          <ReviewPanel action={action} />
         </div>
 
         <div className="grid gap-5">

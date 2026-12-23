@@ -7,20 +7,24 @@ import { TierRuler } from "@/components/tier-ruler";
 import { buttonClass } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/layout";
 import { ACTION_TYPE_DETAILS } from "@/lib/action-types";
+import { formatDate } from "@/lib/dates";
+import { ACTION_STATUSES } from "@/lib/review";
 import { getTierProgress } from "@/lib/scoring";
 import { requireUser } from "@/lib/session";
 import { getStatusCounts, getUserActions } from "@/server/queries/actions";
+import { getAppealableActions } from "@/server/queries/reviews";
 import { getPointsByType, getScore } from "@/server/queries/scores";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
 export default async function DashboardPage() {
   const user = await requireUser();
-  const [points, counts, pointsByType, actions] = await Promise.all([
+  const [points, counts, pointsByType, actions, appealable] = await Promise.all([
     getScore(user.id),
     getStatusCounts(user.id),
     getPointsByType(user.id),
     getUserActions(user.id),
+    getAppealableActions(user.id),
   ]);
   const recentActions = actions.slice(0, 5);
   const incomplete = actions.filter((action) => action.needsPhotos);
@@ -43,6 +47,18 @@ export default async function DashboardPage() {
           </Link>
         </p>
       )}
+
+      {appealable.map((action) => (
+        <p
+          key={action.id}
+          className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 rounded-control bg-clay-soft px-4 py-3 text-clay"
+        >
+          {action.locationName} was rejected. You can appeal until {formatDate(action.deadline)}.
+          <Link href={`/actions/${action.id}`} className="font-semibold underline">
+            See why
+          </Link>
+        </p>
+      ))}
 
       <Panel className="p-5 sm:p-7">
         <div className="grid items-center gap-x-12 gap-y-6 md:grid-cols-[auto_1fr]">
@@ -96,14 +112,16 @@ export default async function DashboardPage() {
         <div className="grid gap-5">
           <Panel title="Review status">
             <dl className="divide-y divide-line px-5">
-              {(["pending", "approved", "rejected"] as const).map((status) => (
-                <div key={status} className="flex items-center justify-between py-3">
-                  <dt>
-                    <StatusPill status={status} />
-                  </dt>
-                  <dd className="text-2xl heading figures">{counts[status]}</dd>
-                </div>
-              ))}
+              {ACTION_STATUSES.filter((status) => status !== "appealed" || counts.appealed > 0).map(
+                (status) => (
+                  <div key={status} className="flex items-center justify-between py-3">
+                    <dt>
+                      <StatusPill status={status} />
+                    </dt>
+                    <dd className="text-2xl heading figures">{counts[status]}</dd>
+                  </div>
+                ),
+              )}
             </dl>
           </Panel>
 

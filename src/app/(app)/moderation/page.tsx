@@ -1,40 +1,85 @@
 import type { Metadata } from "next";
 import { ActionRow } from "@/components/action-row";
+import { FilterLinks } from "@/components/filter-links";
+import { FormMessage } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/layout";
 import { requireRole } from "@/lib/session";
-import { getReviewQueue } from "@/server/queries/actions";
+import { getReviewQueue, type QueueView } from "@/server/queries/reviews";
 
 export const metadata: Metadata = { title: "Review queue" };
 
-export default async function ModerationPage() {
-  await requireRole("moderator");
-  const { actions, incompleteCount } = await getReviewQueue();
+const plural = (count: number) => (count === 1 ? "action is" : "actions are");
+
+export default async function ModerationPage({ searchParams }: PageProps<"/moderation">) {
+  const reviewer = await requireRole("moderator");
+  const { view: requestedView, decided } = await searchParams;
+  const view: QueueView = requestedView === "appeals" ? "appeals" : "new";
+  const queue = await getReviewQueue(view, reviewer.id);
 
   return (
     <>
       <PageHeader
         title="Review queue"
-        description="Oldest first. Open an action to see its photos and position. Approving and rejecting isn't available yet."
+        description="Oldest first. Open an action to see its photos and position, then decide."
       />
+      {(decided === "approved" || decided === "rejected") && (
+        <div className="mb-5">
+          <FormMessage tone="success">
+            {decided === "approved"
+              ? "Action approved. The citizen has their points."
+              : "Action rejected. The citizen can see your reason."}
+          </FormMessage>
+        </div>
+      )}
+      <div className="mb-5">
+        <FilterLinks
+          label="Queue"
+          options={[
+            {
+              label: `New (${queue.newCount})`,
+              href: "/moderation",
+              isActive: view === "new",
+            },
+            {
+              label: `Appeals (${queue.appealCount})`,
+              href: "/moderation?view=appeals",
+              isActive: view === "appeals",
+            },
+          ]}
+        />
+      </div>
       <Panel>
-        {actions.length > 0 ? (
+        {queue.actions.length > 0 ? (
           <ul className="divide-y divide-line">
-            {actions.map((action) => (
+            {queue.actions.map((action) => (
               <ActionRow key={action.id} action={action} showAuthor showPhotos />
             ))}
           </ul>
         ) : (
-          <EmptyState title="The queue is empty">
-            <p>New actions will appear here as citizens submit them.</p>
+          <EmptyState title={view === "new" ? "The queue is empty" : "No appeals to decide"}>
+            <p>
+              {view === "new"
+                ? "New actions will appear here as citizens submit them."
+                : "Rejected actions appear here when the citizen asks for a second look."}
+            </p>
           </EmptyState>
         )}
       </Panel>
-      {incompleteCount > 0 && (
-        <p className="mt-4 text-muted">
-          {incompleteCount} more {incompleteCount === 1 ? "action is" : "actions are"} waiting for
-          the citizen to add photos.
-        </p>
-      )}
+      <div className="mt-4 grid gap-1 text-muted">
+        {view === "new" && queue.incompleteCount > 0 && (
+          <p>
+            {queue.incompleteCount} more {plural(queue.incompleteCount)} waiting for the citizen to
+            add photos.
+          </p>
+        )}
+        {queue.heldBackCount > 0 && (
+          <p>
+            {queue.heldBackCount} more {plural(queue.heldBackCount)} waiting for another moderator,
+            because {view === "new" ? "you logged" : "you logged or rejected"}{" "}
+            {queue.heldBackCount === 1 ? "it" : "them"}.
+          </p>
+        )}
+      </div>
     </>
   );
 }
