@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/layout";
@@ -6,6 +7,8 @@ import { formatDate } from "@/lib/dates";
 import { requireRole } from "@/lib/session";
 import { getStatusCounts } from "@/server/queries/actions";
 import { getPlatformTotals, getRecentAuditEntries, searchUsers } from "@/server/queries/admin";
+import { getDecisionLog } from "@/server/queries/reviews";
+import { DecisionList } from "./decision-list";
 import { RoleForm } from "./role-form";
 
 export const metadata: Metadata = { title: "Admin" };
@@ -15,17 +18,18 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const { q } = await searchParams;
   const search = typeof q === "string" ? q.trim() : "";
 
-  const [totals, counts, users, auditEntries] = await Promise.all([
+  const [totals, counts, users, auditEntries, { decisions }] = await Promise.all([
     getPlatformTotals(),
     getStatusCounts(),
     searchUsers(search),
     getRecentAuditEntries(),
+    getDecisionLog({ pageSize: 5 }),
   ]);
 
   const figures = [
     { label: "People", value: totals.users },
     { label: "Approved actions", value: counts.approved },
-    { label: "Pending actions", value: counts.pending },
+    { label: "Waiting for a decision", value: counts.pending + counts.appealed },
     { label: "Points awarded", value: totals.points },
   ];
 
@@ -41,6 +45,24 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
           </div>
         ))}
       </dl>
+
+      <Panel
+        title="Latest decisions"
+        className="mb-5"
+        action={
+          <Link href="/admin/decisions" className="font-semibold text-leaf hover:underline">
+            See all
+          </Link>
+        }
+      >
+        {decisions.length > 0 ? (
+          <DecisionList decisions={decisions} />
+        ) : (
+          <EmptyState title="No decisions yet">
+            <p>Approvals and rejections are recorded here with who made them.</p>
+          </EmptyState>
+        )}
+      </Panel>
 
       <Panel title="People">
         <form className="flex gap-2 border-b border-line p-4" role="search">
@@ -88,7 +110,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
         )}
       </Panel>
 
-      <Panel title="Recent admin changes" className="mt-5">
+      <Panel title="Role changes" className="mt-5">
         {auditEntries.length > 0 ? (
           <ul className="divide-y divide-line">
             {auditEntries.map((entry) => (
