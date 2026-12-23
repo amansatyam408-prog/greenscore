@@ -1,29 +1,26 @@
 import type { Metadata } from "next";
 import { ActionRow } from "@/components/action-row";
-import { StatusPill } from "@/components/status-pill";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/layout";
 import { requireRole } from "@/lib/session";
-import { getPendingActions } from "@/server/queries/actions";
+import { getReviewQueue } from "@/server/queries/actions";
 
 export const metadata: Metadata = { title: "Review queue" };
 
 export default async function ModerationPage() {
   await requireRole("moderator");
-  const actions = await getPendingActions();
+  const { actions, incompleteCount } = await getReviewQueue();
 
   return (
     <>
       <PageHeader
         title="Review queue"
-        description="Oldest first. Approving and rejecting will open once actions include photos."
+        description="Oldest first. Open an action to see its photos and position. Approving and rejecting isn't available yet."
       />
       <Panel>
         {actions.length > 0 ? (
           <ul className="divide-y divide-line">
             {actions.map((action) => (
-              <ActionRow key={action.id} action={action} showAuthor>
-                <StatusPill status={action.status} />
-              </ActionRow>
+              <ActionRow key={action.id} action={action} showAuthor showPhotos />
             ))}
           </ul>
         ) : (
@@ -32,6 +29,12 @@ export default async function ModerationPage() {
           </EmptyState>
         )}
       </Panel>
+      {incompleteCount > 0 && (
+        <p className="mt-4 text-muted">
+          {incompleteCount} more {incompleteCount === 1 ? "action is" : "actions are"} waiting for
+          the citizen to add photos.
+        </p>
+      )}
     </>
   );
 }

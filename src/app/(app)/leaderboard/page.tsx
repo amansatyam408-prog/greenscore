@@ -30,17 +30,19 @@ export default async function LeaderboardPage({ searchParams }: PageProps<"/lead
         </p>
       )}
       {cities.length > 1 && (
-        <FilterLinks
-          label="Filter by city"
-          options={[
-            { label: "All cities", href: "/leaderboard", isActive: !city },
-            ...cities.map((option) => ({
-              label: option,
-              href: `/leaderboard?city=${encodeURIComponent(option)}` as const,
-              isActive: option === city,
-            })),
-          ]}
-        />
+        <div className="mb-5">
+          <FilterLinks
+            label="Filter by city"
+            options={[
+              { label: "All cities", href: "/leaderboard", isActive: !city },
+              ...cities.map((option) => ({
+                label: option,
+                href: `/leaderboard?city=${encodeURIComponent(option)}` as const,
+                isActive: option === city,
+              })),
+            ]}
+          />
+        </div>
       )}
       <Panel>
         {rows.length > 0 ? (

@@ -1,16 +1,24 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { ACTION_TYPE_DETAILS } from "@/lib/action-types";
 import { formatDate } from "@/lib/dates";
+import { getPhotoLabel } from "@/lib/evidence";
 import type { ActionRecord } from "@/server/queries/actions";
 import { ActionIcon } from "./action-icon";
+import { Photo } from "./photo";
+import { StatusPill } from "./status-pill";
 
 export function ActionRow({
   action,
   showAuthor = false,
+  showPhotos = false,
+  showStatus = false,
   children,
 }: {
   action: ActionRecord;
   showAuthor?: boolean;
+  showPhotos?: boolean;
+  showStatus?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -20,7 +28,9 @@ export function ActionRow({
       </span>
       <div className="min-w-0">
         <p className="font-semibold">
-          {ACTION_TYPE_DETAILS[action.type].label}
+          <Link href={`/actions/${action.id}`} className="hover:text-leaf hover:underline">
+            {ACTION_TYPE_DETAILS[action.type].label}
+          </Link>
           {showAuthor && <span className="font-normal text-muted"> by {action.authorName}</span>}
         </p>
         <p className="mt-0.5 max-w-[65ch] break-words">{action.description}</p>
@@ -38,8 +48,25 @@ export function ActionRow({
             +{action.points}
           </span>
         )}
+        {showStatus && <StatusPill status={action.needsPhotos ? "needsPhotos" : action.status} />}
         {children}
       </div>
+      {showPhotos && action.photos.length > 0 && (
+        <Link
+          href={`/actions/${action.id}`}
+          className="col-span-full mt-3 grid max-w-lg grid-cols-2 gap-1.5 sm:col-span-2 sm:col-start-2"
+        >
+          {action.photos.map((photo) => (
+            <Photo
+              key={photo.id}
+              id={photo.id}
+              size="thumbnail"
+              alt={`${getPhotoLabel(action.type, photo.kind)}, ${action.locationName}`}
+              className="aspect-4/3 w-full rounded-control bg-mist object-cover"
+            />
+          ))}
+        </Link>
+      )}
     </li>
   );
 }

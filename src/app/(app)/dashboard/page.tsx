@@ -16,17 +16,33 @@ export const metadata: Metadata = { title: "Dashboard" };
 
 export default async function DashboardPage() {
   const user = await requireUser();
-  const [points, counts, pointsByType, recentActions] = await Promise.all([
+  const [points, counts, pointsByType, actions] = await Promise.all([
     getScore(user.id),
     getStatusCounts(user.id),
     getPointsByType(user.id),
-    getUserActions(user.id, 5),
+    getUserActions(user.id),
   ]);
+  const recentActions = actions.slice(0, 5);
+  const incomplete = actions.filter((action) => action.needsPhotos);
   const { current, next, pointsToNext } = getTierProgress(points);
 
   return (
     <>
       <PageHeader title={`Namaste, ${user.name.split(" ")[0]}`} />
+
+      {incomplete[0] && (
+        <p className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 rounded-control bg-marigold-soft px-4 py-3 text-marigold-ink">
+          {incomplete.length === 1
+            ? `${incomplete[0].locationName} needs photos before it can be reviewed.`
+            : `${incomplete.length} actions need photos before they can be reviewed.`}
+          <Link
+            href={incomplete.length === 1 ? `/actions/${incomplete[0].id}` : "/actions"}
+            className="font-semibold underline"
+          >
+            Add photos
+          </Link>
+        </p>
+      )}
 
       <Panel className="p-5 sm:p-7">
         <div className="grid items-center gap-x-12 gap-y-6 md:grid-cols-[auto_1fr]">
@@ -64,9 +80,7 @@ export default async function DashboardPage() {
           {recentActions.length > 0 ? (
             <ul className="divide-y divide-line">
               {recentActions.map((action) => (
-                <ActionRow key={action.id} action={action}>
-                  <StatusPill status={action.status} />
-                </ActionRow>
+                <ActionRow key={action.id} action={action} showStatus />
               ))}
             </ul>
           ) : (

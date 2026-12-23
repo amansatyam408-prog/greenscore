@@ -25,7 +25,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const figures = [
     { label: "People", value: totals.users },
     { label: "Approved actions", value: counts.approved },
-    { label: "Waiting for review", value: counts.pending },
+    { label: "Pending actions", value: counts.pending },
     { label: "Points awarded", value: totals.points },
   ];
 

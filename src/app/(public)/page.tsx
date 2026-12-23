@@ -8,7 +8,7 @@ import { getPublicFeed } from "@/server/queries/actions";
 
 const steps = [
   { title: "Do the work", text: "Clean, plant, sort or teach, alone or with your neighbours." },
-  { title: "Log it", text: "Say what you did, where and when. You have 30 days." },
+  { title: "Log it", text: "Add before and after photos and mark the place. You have 30 days." },
   { title: "Get it reviewed", text: "A moderator checks it. Nothing counts before that." },
   { title: "Earn points", text: "Approved work adds to your score and moves you up a tier." },
 ];

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionRow } from "@/components/action-row";
-import { StatusPill } from "@/components/status-pill";
 import { buttonClass } from "@/components/ui/button";
 import { FormMessage } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/layout";
@@ -13,7 +12,7 @@ export const metadata: Metadata = { title: "My actions" };
 
 export default async function MyActionsPage({ searchParams }: PageProps<"/actions">) {
   const user = await requireUser();
-  const [actions, { logged }] = await Promise.all([getUserActions(user.id), searchParams]);
+  const [actions, { withdrawn }] = await Promise.all([getUserActions(user.id), searchParams]);
 
   return (
     <>
@@ -26,17 +25,16 @@ export default async function MyActionsPage({ searchParams }: PageProps<"/action
           </Link>
         }
       />
-      {logged && (
+      {withdrawn && (
         <div className="mb-5">
-          <FormMessage tone="success">Action saved. It&apos;s now pending review.</FormMessage>
+          <FormMessage tone="success">Action withdrawn. Its photos were deleted too.</FormMessage>
         </div>
       )}
       <Panel>
         {actions.length > 0 ? (
           <ul className="divide-y divide-line">
             {actions.map((action) => (
-              <ActionRow key={action.id} action={action}>
-                <StatusPill status={action.status} />
+              <ActionRow key={action.id} action={action} showStatus>
                 {action.status === "pending" && <WithdrawButton actionId={action.id} />}
               </ActionRow>
             ))}

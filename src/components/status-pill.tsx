@@ -1,5 +1,6 @@
 const styles = {
   pending: { label: "Pending", className: "bg-marigold-soft text-marigold-ink" },
+  needsPhotos: { label: "Needs photos", className: "border border-clay text-clay" },
   approved: { label: "Approved", className: "bg-leaf-soft text-leaf-deep" },
   rejected: { label: "Rejected", className: "bg-clay-soft text-clay" },
 };

@@ -9,7 +9,7 @@ export function FilterLinks({
   options: { label: string; href: Route; isActive: boolean }[];
 }) {
   return (
-    <nav aria-label={label} className="mb-5 flex flex-wrap gap-2">
+    <nav aria-label={label} className="flex flex-wrap gap-2">
       {options.map((option) => (
         <Link
           key={option.href}

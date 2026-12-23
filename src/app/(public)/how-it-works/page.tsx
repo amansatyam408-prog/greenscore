@@ -9,11 +9,15 @@ export const metadata: Metadata = { title: "How it works" };
 const rules = [
   {
     title: "Nothing is approved without photos",
-    text: "An action with no photos can be saved, but it can't earn points.",
+    text: "Show the place before and after your work. An awareness drive needs one photo of the session.",
   },
   {
     title: "Location isn't proof",
     text: "A phone's location can be faked, so it supports a claim and never settles one.",
+  },
+  {
+    title: "Your exact spot stays private",
+    text: "Moderators see the pin you placed. Everyone else sees it to within about 100 metres.",
   },
   {
     title: "Points come after approval",
