@@ -6,7 +6,17 @@ import * as schema from "./schema";
 // Reuse the pool across hot reloads, otherwise development exhausts the connections.
 const globalForDb = globalThis as unknown as { pool?: Pool };
 
-const pool = globalForDb.pool ?? new Pool({ connectionString: env.DATABASE_URL, max: 5 });
+function createPool() {
+  const pool = new Pool({ connectionString: env.DATABASE_URL, max: 5 });
+  // Serverless Postgres closes idle connections. Without a listener that would crash the
+  // process; with one, the pool simply opens a new connection for the next query.
+  pool.on("error", (error) => console.warn("Database connection closed:", error.message));
+  return pool;
+}
+
+const pool = globalForDb.pool ?? createPool();
 if (process.env.NODE_ENV !== "production") globalForDb.pool = pool;
 
 export const db = drizzle(pool, { schema });
+
+export type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];

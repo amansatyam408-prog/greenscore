@@ -4,6 +4,7 @@ import {
   boolean,
   check,
   date,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -15,6 +16,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { ACTION_TYPES } from "../lib/action-types";
+import { LOCATION_SOURCES, PHOTO_KINDS } from "../lib/evidence";
 import { ROLES } from "../lib/roles";
 
 const timestamps = {
@@ -28,6 +30,9 @@ const timestamps = {
 export const roleEnum = pgEnum("role", ROLES);
 export const actionTypeEnum = pgEnum("action_type", ACTION_TYPES);
 export const actionStatusEnum = pgEnum("action_status", ["pending", "approved", "rejected"]);
+
+export const photoKindEnum = pgEnum("photo_kind", PHOTO_KINDS);
+export const locationSourceEnum = pgEnum("location_source", LOCATION_SOURCES);
 
 /* Authentication. The shape of these tables is defined by Better Auth. */
 
@@ -111,6 +116,10 @@ export const ecoAction = pgTable(
     type: actionTypeEnum("type").notNull(),
     description: text("description").notNull(),
     locationName: text("location_name").notNull(),
+    latitude: doublePrecision("latitude"),
+    longitude: doublePrecision("longitude"),
+    locationAccuracy: integer("location_accuracy"),
+    locationSource: locationSourceEnum("location_source"),
     occurredOn: date("occurred_on", { mode: "string" }).notNull(),
     participants: integer("participants").notNull(),
     status: actionStatusEnum("status").notNull().default("pending"),
@@ -120,6 +129,37 @@ export const ecoAction = pgTable(
     index("eco_action_user_created_idx").on(table.userId, table.createdAt),
     index("eco_action_status_created_idx").on(table.status, table.createdAt),
     check("eco_action_participants_check", sql`${table.participants} between 1 and 500`),
+    check(
+      "eco_action_coordinates_check",
+      sql`(${table.latitude} is null) = (${table.longitude} is null) and coalesce(${table.latitude} between -90 and 90, true) and coalesce(${table.longitude} between -180 and 180, true)`,
+    ),
+  ],
+);
+
+/**
+ * `takenAt` and the coordinates come from the photo's own metadata. They can be
+ * edited or missing, so they are hints for a moderator and never proof.
+ */
+export const evidencePhoto = pgTable(
+  "evidence_photo",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    actionId: uuid("action_id")
+      .notNull()
+      .references(() => ecoAction.id, { onDelete: "cascade" }),
+    kind: photoKindEnum("kind").notNull(),
+    storageKey: text("storage_key").notNull().unique(),
+    sha256: text("sha256").notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    takenAt: timestamp("taken_at", { withTimezone: true }),
+    latitude: doublePrecision("latitude"),
+    longitude: doublePrecision("longitude"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("evidence_photo_action_kind_idx").on(table.actionId, table.kind),
+    index("evidence_photo_sha256_idx").on(table.sha256),
   ],
 );
 
@@ -159,7 +199,12 @@ export const auditLog = pgTable(
   (table) => [index("audit_log_created_idx").on(table.createdAt)],
 );
 
-export const ecoActionRelations = relations(ecoAction, ({ one }) => ({
+export const ecoActionRelations = relations(ecoAction, ({ one, many }) => ({
   user: one(user, { fields: [ecoAction.userId], references: [user.id] }),
   pointEntry: one(pointEntry, { fields: [ecoAction.id], references: [pointEntry.actionId] }),
+  photos: many(evidencePhoto),
+}));
+
+export const evidencePhotoRelations = relations(evidencePhoto, ({ one }) => ({
+  action: one(ecoAction, { fields: [evidencePhoto.actionId], references: [ecoAction.id] }),
 }));
