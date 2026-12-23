@@ -7,13 +7,24 @@ import * as schema from "../src/db/schema";
 import type { ActionType } from "../src/lib/action-types";
 import { addDays, todayInIndia } from "../src/lib/dates";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from "../src/lib/demo-accounts";
+import { getRequiredPhotos } from "../src/lib/evidence";
 import type { Role } from "../src/lib/roles";
 import { calculatePoints } from "../src/lib/scoring";
+import { processImage } from "../src/server/evidence/images";
+import { deletePhotoFiles, savePhotoFiles } from "../src/server/evidence/storage";
+import { drawSamplePhoto } from "./sample-photo";
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (!["localhost", "127.0.0.1"].includes(databaseUrl.hostname)) {
   throw new Error("Seeding replaces all data, so it only runs against a local database.");
 }
+
+if (process.env.S3_BUCKET) {
+  throw new Error("Seeding writes sample photos, so unset the S3_* variables first.");
+}
+
+/** Left incomplete to show what a citizen sees when photos are missing. */
+const PLACE_WITHOUT_PHOTOS = "Rajendra Nagar park";
 
 type SeedAction = [
   email: string,
@@ -22,6 +33,7 @@ type SeedAction = [
   daysAgo: number,
   participants: number,
   locationName: string,
+  coordinates: [latitude: number, longitude: number],
   description: string,
 ];
 
@@ -47,6 +59,7 @@ const actions: SeedAction[] = [
     24,
     9,
     "Gandhi Ghat",
+    [25.6207, 85.1725],
     "Collected plastic wrappers and bottles from the ghat steps after the evening aarti.",
   ],
   [
@@ -56,6 +69,7 @@ const actions: SeedAction[] = [
     17,
     6,
     "Eco Park, Gate 2",
+    [25.601, 85.1],
     "Planted 12 neem and jamun saplings along the inner walking path with tree guards.",
   ],
   [
@@ -65,6 +79,7 @@ const actions: SeedAction[] = [
     9,
     3,
     "Kankarbagh, Road 11",
+    [25.5941, 85.155],
     "Set up separate wet and dry bins for our lane and labelled them in Hindi.",
   ],
   [
@@ -74,6 +89,7 @@ const actions: SeedAction[] = [
     6,
     1,
     "Boring Road",
+    [25.616, 85.113],
     "Spoke to a few shopkeepers about using less plastic packaging.",
   ],
   [
@@ -83,6 +99,7 @@ const actions: SeedAction[] = [
     1,
     4,
     "Rajendra Nagar park",
+    [25.605, 85.163],
     "Cleared broken glass and food packets from the children's play area.",
   ],
   [
@@ -92,6 +109,7 @@ const actions: SeedAction[] = [
     21,
     14,
     "Digha Ghat",
+    [25.648, 85.094],
     "Removed about eight sacks of puja waste and plastic from the river bank.",
   ],
   [
@@ -101,6 +119,7 @@ const actions: SeedAction[] = [
     12,
     2,
     "Patna College grounds",
+    [25.62, 85.166],
     "Watered and mulched thirty young trees planted during the monsoon.",
   ],
   [
@@ -110,6 +129,7 @@ const actions: SeedAction[] = [
     5,
     5,
     "Anisabad",
+    [25.581, 85.101],
     "Repaired two leaking public taps and cleaned the drain around them.",
   ],
   [
@@ -119,6 +139,7 @@ const actions: SeedAction[] = [
     3,
     11,
     "Digha Ghat",
+    [25.648, 85.094],
     "Second weekend cleanup, focused on thermocol plates near the parking area.",
   ],
   [
@@ -128,6 +149,7 @@ const actions: SeedAction[] = [
     19,
     22,
     "Vijay Nagar",
+    [22.753, 75.894],
     "Ran a door-to-door segregation round with volunteers across four buildings.",
   ],
   [
@@ -137,6 +159,7 @@ const actions: SeedAction[] = [
     8,
     40,
     "Government School, Palasia",
+    [22.724, 75.886],
     "Taught two classes how to compost kitchen waste using a clay pot.",
   ],
   [
@@ -146,6 +169,7 @@ const actions: SeedAction[] = [
     2,
     16,
     "Pipliyapala Lake",
+    [22.675, 75.858],
     "Picked up litter from the lake walking track with a morning walkers' group.",
   ],
   [
@@ -155,6 +179,7 @@ const actions: SeedAction[] = [
     14,
     7,
     "Phalgu riverside",
+    [24.792, 85.011],
     "Cleared silt from a rainwater recharge pit before the winter showers.",
   ],
   [
@@ -164,6 +189,7 @@ const actions: SeedAction[] = [
     1,
     1,
     "Magadh University campus",
+    [24.7, 84.98],
     "Planted five guava saplings behind the library and fenced them with bamboo.",
   ],
   [
@@ -173,6 +199,7 @@ const actions: SeedAction[] = [
     11,
     3,
     "Ashiana Nagar",
+    [25.611, 85.072],
     "Replaced four dead roadside saplings and added fresh soil and supports.",
   ],
 ];
@@ -183,6 +210,10 @@ const db = drizzle(pool, { schema });
 try {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
   const today = todayInIndia();
+
+  const oldPhotos = await db
+    .select({ storageKey: schema.evidencePhoto.storageKey })
+    .from(schema.evidencePhoto);
 
   await db.transaction(async (tx) => {
     await tx.delete(schema.auditLog);
@@ -202,7 +233,10 @@ try {
       });
     }
 
-    for (const [email, type, status, daysAgo, participants, locationName, description] of actions) {
+    for (const [index, seedAction] of actions.entries()) {
+      const [email, type, status, daysAgo, participants, locationName, coordinates, description] =
+        seedAction;
+      const [latitude, longitude] = coordinates;
       const userId = userIds.get(email)!;
       const occurredOn = addDays(today, -daysAgo);
       const [action] = await tx
@@ -213,11 +247,33 @@ try {
           status,
           participants,
           locationName,
+          latitude,
+          longitude,
+          locationSource: "map",
           description,
           occurredOn,
           createdAt: new Date(`${occurredOn}T12:00:00Z`),
         })
         .returning({ id: schema.ecoAction.id });
+
+      if (locationName !== PLACE_WITHOUT_PHOTOS) {
+        for (const kind of getRequiredPhotos(type)) {
+          const image = await processImage(await drawSamplePhoto(type, kind, index));
+          const storageKey = `evidence/${randomUUID()}`;
+          await savePhotoFiles(storageKey, image);
+          await tx.insert(schema.evidencePhoto).values({
+            actionId: action!.id,
+            kind,
+            storageKey,
+            sha256: image.sha256,
+            width: image.width,
+            height: image.height,
+            takenAt: new Date(`${occurredOn}T${kind === "before" ? "02:10" : "04:45"}:00Z`),
+            latitude: latitude + 0.0002,
+            longitude: longitude - 0.0001,
+          });
+        }
+      }
 
       if (status === "approved") {
         await tx.insert(schema.pointEntry).values({
@@ -229,6 +285,7 @@ try {
     }
   });
 
+  await deletePhotoFiles(oldPhotos.map((photo) => photo.storageKey));
   console.log(`Seeded ${people.length} people and ${actions.length} actions.`);
 } finally {
   await pool.end();
