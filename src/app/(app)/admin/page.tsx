@@ -1,0 +1,113 @@
+import type { Metadata } from "next";
+import { Button } from "@/components/ui/button";
+import { inputClass } from "@/components/ui/field";
+import { EmptyState, PageHeader, Panel } from "@/components/ui/layout";
+import { formatDate } from "@/lib/dates";
+import { requireRole } from "@/lib/session";
+import { getStatusCounts } from "@/server/queries/actions";
+import { getPlatformTotals, getRecentAuditEntries, searchUsers } from "@/server/queries/admin";
+import { RoleForm } from "./role-form";
+
+export const metadata: Metadata = { title: "Admin" };
+
+export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
+  const admin = await requireRole("admin");
+  const { q } = await searchParams;
+  const search = typeof q === "string" ? q.trim() : "";
+
+  const [totals, counts, users, auditEntries] = await Promise.all([
+    getPlatformTotals(),
+    getStatusCounts(),
+    searchUsers(search),
+    getRecentAuditEntries(),
+  ]);
+
+  const figures = [
+    { label: "People", value: totals.users },
+    { label: "Approved actions", value: counts.approved },
+    { label: "Waiting for review", value: counts.pending },
+    { label: "Points awarded", value: totals.points },
+  ];
+
+  return (
+    <>
+      <PageHeader title="Admin" />
+
+      <dl className="mb-5 grid grid-cols-2 rounded-panel border border-line bg-surface sm:grid-cols-4">
+        {figures.map((figure) => (
+          <div key={figure.label} className="flex flex-col-reverse justify-end p-5">
+            <dt className="text-sm text-muted">{figure.label}</dt>
+            <dd className="text-4xl heading figures">{figure.value.toLocaleString("en-IN")}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <Panel title="People">
+        <form className="flex gap-2 border-b border-line p-4" role="search">
+          <input
+            type="search"
+            name="q"
+            defaultValue={search}
+            aria-label="Search by name or email"
+            placeholder="Search by name or email"
+            className={inputClass}
+          />
+          <Button variant="outline">Search</Button>
+        </form>
+        {users.length > 0 ? (
+          <ul className="divide-y divide-line">
+            {users.map((user) => (
+              <li
+                key={user.id}
+                className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold">
+                    {user.name}
+                    {user.id === admin.id && <span className="font-normal text-muted"> (you)</span>}
+                  </p>
+                  <p className="text-sm break-words text-muted">
+                    {user.email}
+                    {user.city && `, ${user.city}`}
+                  </p>
+                </div>
+                <RoleForm
+                  key={user.role}
+                  userId={user.id}
+                  userName={user.name}
+                  role={user.role}
+                  isSelf={user.id === admin.id}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState title="No matches">
+            <p>Nobody has &quot;{search}&quot; in their name or email.</p>
+          </EmptyState>
+        )}
+      </Panel>
+
+      <Panel title="Recent admin changes" className="mt-5">
+        {auditEntries.length > 0 ? (
+          <ul className="divide-y divide-line">
+            {auditEntries.map((entry) => (
+              <li key={entry.id} className="flex flex-wrap justify-between gap-x-4 px-5 py-3">
+                <span>
+                  <strong>{entry.actorName ?? "Deleted user"}</strong> changed{" "}
+                  {entry.subjectName ?? "a deleted user"} from {entry.details.from} to{" "}
+                  {entry.details.to}
+                </span>
+                <span className="text-muted">{formatDate(entry.createdAt)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState title="No changes yet">
+            <p>Role changes are recorded here with who made them.</p>
+          </EmptyState>
+        )}
+      </Panel>
+    </>
+  );
+}
