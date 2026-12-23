@@ -13,7 +13,8 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: previewHosts,
   experimental: {
     agentUpgrade: false,
-    serverActions: { allowedOrigins: previewHosts },
+    // Two compressed photos and the form. Vercel rejects requests above 4.5 MB.
+    serverActions: { allowedOrigins: previewHosts, bodySizeLimit: "4mb" },
   },
 };
 

@@ -1,9 +1,17 @@
 import { z } from "zod";
 import { ACTION_TYPES } from "./action-types";
 import { addDays, todayInIndia } from "./dates";
+import { LOCATION_SOURCES } from "./evidence";
 
 export const MAX_ACTION_AGE_DAYS = 30;
 export const MAX_PARTICIPANTS = 500;
+
+/** Empty form fields arrive as "", which `Number` would turn into 0. */
+const emptyToUndefined = (value: unknown) => (value === "" || value === null ? undefined : value);
+const optionalCoordinate = (limit: number) =>
+  z.preprocess(emptyToUndefined, z.coerce.number().min(-limit).max(limit).optional());
+
+const PIN_REQUIRED = "Mark the place on the map";
 
 export const createActionSchema = z.object({
   type: z.enum(ACTION_TYPES, "Choose what you did"),
@@ -17,6 +25,19 @@ export const createActionSchema = z.object({
     .trim()
     .min(3, "Enter the place, for example a street or park name")
     .max(120, "Keep it under 120 characters"),
+  latitude: z.preprocess(
+    emptyToUndefined,
+    z.coerce.number(PIN_REQUIRED).min(-90, PIN_REQUIRED).max(90, PIN_REQUIRED),
+  ),
+  longitude: z.preprocess(
+    emptyToUndefined,
+    z.coerce.number(PIN_REQUIRED).min(-180, PIN_REQUIRED).max(180, PIN_REQUIRED),
+  ),
+  locationSource: z.enum(LOCATION_SOURCES).catch("map"),
+  locationAccuracy: z.preprocess(
+    emptyToUndefined,
+    z.coerce.number().int().min(0).max(1_000_000).optional().catch(undefined),
+  ),
   occurredOn: z.iso
     .date("Choose a date")
     .refine((date) => date <= todayInIndia(), "The date can't be in the future")
@@ -30,6 +51,19 @@ export const createActionSchema = z.object({
     .min(1, "At least 1 person")
     .max(MAX_PARTICIPANTS, `At most ${MAX_PARTICIPANTS} people`),
 });
+
+/** Metadata the browser read from the photo. Anything unreadable is dropped, not rejected. */
+export const photoMetadataSchema = z
+  .object({
+    takenAt: z.preprocess(emptyToUndefined, z.coerce.date().optional()).catch(undefined),
+    latitude: optionalCoordinate(90).catch(undefined),
+    longitude: optionalCoordinate(180).catch(undefined),
+  })
+  .transform((metadata) =>
+    metadata.latitude === undefined || metadata.longitude === undefined
+      ? { takenAt: metadata.takenAt }
+      : metadata,
+  );
 
 export const updateProfileSchema = z.object({
   name: z.string().trim().min(2, "Enter your name").max(60, "Keep it under 60 characters"),

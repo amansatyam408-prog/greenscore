@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addDays, todayInIndia } from "@/lib/dates";
-import { createActionSchema, updateProfileSchema } from "@/lib/validation";
+import { createActionSchema, photoMetadataSchema, updateProfileSchema } from "@/lib/validation";
 
 const validInput = {
   type: "community_cleanup",
   description: "Collected litter from the park entrance.",
   locationName: "Eco Park",
+  latitude: "25.601",
+  longitude: "85.1",
+  locationSource: "device",
+  locationAccuracy: "18",
   occurredOn: "2026-03-10",
   participants: "4",
 };
@@ -53,10 +57,39 @@ describe("createActionSchema", () => {
     expect(isValid({ description: " ".repeat(40) })).toBe(false);
   });
 
+  it("requires a real position on the map", () => {
+    expect(isValid({ latitude: "" })).toBe(false);
+    expect(isValid({ latitude: "91" })).toBe(false);
+    expect(isValid({ longitude: "-181" })).toBe(false);
+    expect(isValid({ longitude: "NaN" })).toBe(false);
+  });
+
+  it("treats an unknown location source as a hand-placed pin", () => {
+    const parsed = createActionSchema.parse({ ...validInput, locationSource: "verified" });
+    expect(parsed.locationSource).toBe("map");
+  });
+
   it("ignores fields the user isn't allowed to set", () => {
     const parsed = createActionSchema.parse({ ...validInput, status: "approved", points: 9999 });
     expect(parsed).not.toHaveProperty("status");
     expect(parsed).not.toHaveProperty("points");
+  });
+});
+
+describe("photoMetadataSchema", () => {
+  it("drops metadata it can't read, without rejecting the photo", () => {
+    const empty = { takenAt: "", latitude: "", longitude: "" };
+    expect(photoMetadataSchema.parse(empty)).toEqual({ takenAt: undefined });
+    expect(photoMetadataSchema.parse({ ...empty, takenAt: "yesterday" }).takenAt).toBeUndefined();
+    expect(photoMetadataSchema.parse({ ...empty, latitude: "25.6" })).not.toHaveProperty(
+      "latitude",
+    );
+  });
+
+  it("keeps a full position", () => {
+    expect(
+      photoMetadataSchema.parse({ takenAt: "", latitude: "25.6", longitude: "85.1" }),
+    ).toMatchObject({ latitude: 25.6, longitude: 85.1 });
   });
 });
 

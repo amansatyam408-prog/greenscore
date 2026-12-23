@@ -15,6 +15,11 @@ const schema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  S3_ENDPOINT: optionalString,
+  S3_REGION: optionalString,
+  S3_BUCKET: optionalString,
+  S3_ACCESS_KEY_ID: optionalString,
+  S3_SECRET_ACCESS_KEY: optionalString,
   PREVIEW_HOSTS: z
     .string()
     .default("")
