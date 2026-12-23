@@ -17,6 +17,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { ACTION_TYPES } from "../lib/action-types";
 import { LOCATION_SOURCES, PHOTO_KINDS } from "../lib/evidence";
+import { ACTION_STATUSES, DECISION_OUTCOMES, REJECTION_REASONS } from "../lib/review";
 import { ROLES } from "../lib/roles";
 
 const timestamps = {
@@ -29,7 +30,9 @@ const timestamps = {
 
 export const roleEnum = pgEnum("role", ROLES);
 export const actionTypeEnum = pgEnum("action_type", ACTION_TYPES);
-export const actionStatusEnum = pgEnum("action_status", ["pending", "approved", "rejected"]);
+export const actionStatusEnum = pgEnum("action_status", ACTION_STATUSES);
+export const decisionOutcomeEnum = pgEnum("decision_outcome", DECISION_OUTCOMES);
+export const rejectionReasonEnum = pgEnum("rejection_reason", REJECTION_REASONS);
 
 export const photoKindEnum = pgEnum("photo_kind", PHOTO_KINDS);
 export const locationSourceEnum = pgEnum("location_source", LOCATION_SOURCES);
@@ -164,6 +167,44 @@ export const evidencePhoto = pgTable(
 );
 
 /**
+ * Append-only record of every decision. An action has at most two: the first review, and the
+ * answer to an appeal.
+ */
+export const reviewDecision = pgTable(
+  "review_decision",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    actionId: uuid("action_id")
+      .notNull()
+      .references(() => ecoAction.id, { onDelete: "cascade" }),
+    reviewerId: text("reviewer_id").references(() => user.id, { onDelete: "set null" }),
+    outcome: decisionOutcomeEnum("outcome").notNull(),
+    reason: rejectionReasonEnum("reason"),
+    note: text("note").notNull().default(""),
+    isAppeal: boolean("is_appeal").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("review_decision_action_stage_idx").on(table.actionId, table.isAppeal),
+    index("review_decision_created_idx").on(table.createdAt),
+    check(
+      "review_decision_reason_check",
+      sql`(${table.outcome} = 'rejected') = (${table.reason} is not null)`,
+    ),
+  ],
+);
+
+export const appeal = pgTable("appeal", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  actionId: uuid("action_id")
+    .notNull()
+    .unique()
+    .references(() => ecoAction.id, { onDelete: "cascade" }),
+  message: text("message").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
  * Append-only record of awarded points. A score is always the sum of these rows,
  * so it can be traced back to the action that earned it.
  */
@@ -203,6 +244,13 @@ export const ecoActionRelations = relations(ecoAction, ({ one, many }) => ({
   user: one(user, { fields: [ecoAction.userId], references: [user.id] }),
   pointEntry: one(pointEntry, { fields: [ecoAction.id], references: [pointEntry.actionId] }),
   photos: many(evidencePhoto),
+  decisions: many(reviewDecision),
+  appeal: one(appeal, { fields: [ecoAction.id], references: [appeal.actionId] }),
+}));
+
+export const reviewDecisionRelations = relations(reviewDecision, ({ one }) => ({
+  action: one(ecoAction, { fields: [reviewDecision.actionId], references: [ecoAction.id] }),
+  reviewer: one(user, { fields: [reviewDecision.reviewerId], references: [user.id] }),
 }));
 
 export const evidencePhotoRelations = relations(evidencePhoto, ({ one }) => ({

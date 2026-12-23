@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ACTION_TYPES } from "./action-types";
 import { addDays, todayInIndia } from "./dates";
 import { LOCATION_SOURCES } from "./evidence";
+import { DECISION_OUTCOMES, REJECTION_REASONS } from "./review";
 
 export const MAX_ACTION_AGE_DAYS = 30;
 export const MAX_PARTICIPANTS = 500;
@@ -64,6 +65,34 @@ export const photoMetadataSchema = z
       ? { takenAt: metadata.takenAt }
       : metadata,
   );
+
+export const MAX_NOTE_LENGTH = 500;
+const note = z.string().trim().max(MAX_NOTE_LENGTH, `Keep it under ${MAX_NOTE_LENGTH} characters`);
+
+export const decisionSchema = z.discriminatedUnion(
+  "outcome",
+  [
+    z.object({
+      outcome: z.literal(DECISION_OUTCOMES[0]),
+      actionId: z.uuid(),
+      photoIds: z.string(),
+      note,
+    }),
+    z.object({
+      outcome: z.literal(DECISION_OUTCOMES[1]),
+      actionId: z.uuid(),
+      photoIds: z.string(),
+      reason: z.enum(REJECTION_REASONS, "Choose a reason"),
+      note: note.min(10, "Explain it in at least 10 characters, so the citizen knows what to fix"),
+    }),
+  ],
+  "Choose approve or reject",
+);
+
+export const appealSchema = z.object({
+  actionId: z.uuid(),
+  message: note.min(20, "Write at least 20 characters about what the review missed"),
+});
 
 export const updateProfileSchema = z.object({
   name: z.string().trim().min(2, "Enter your name").max(60, "Keep it under 60 characters"),
