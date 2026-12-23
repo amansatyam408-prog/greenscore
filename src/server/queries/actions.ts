@@ -1,10 +1,17 @@
 import "server-only";
-import { and, asc, count, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne, type SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { ecoAction, evidencePhoto, pointEntry, user } from "@/db/schema";
-import { ACTION_TYPES, type ActionType } from "@/lib/action-types";
-import { getRequiredPhotos, hasRequiredPhotos, type PhotoKind } from "@/lib/evidence";
+import { ecoAction, evidencePhoto, pointEntry, reviewDecision, user } from "@/db/schema";
+import { type ActionType } from "@/lib/action-types";
+import { hasRequiredPhotos, type PhotoKind } from "@/lib/evidence";
 import { approximate, type Coordinates } from "@/lib/geo";
+import {
+  canAppeal,
+  getAppealDeadline,
+  getDecisionBlock,
+  getReviewFlags,
+  type ActionStatus,
+} from "@/lib/review";
 import { hasRole, type Role } from "@/lib/roles";
 
 const PRIVATE_NAME = "Private citizen";
@@ -25,7 +32,7 @@ const actionColumns = {
 
 export type PhotoSummary = { id: string; kind: PhotoKind };
 
-async function selectActions({
+export async function selectActions({
   where,
   orderBy,
   limit,
@@ -124,33 +131,6 @@ export async function getMapPoints(type?: ActionType, limit = 500) {
   );
 }
 
-/** True for actions that have every photo their type requires. */
-const hasPhotosForReview = or(
-  ...ACTION_TYPES.map((type) => {
-    const required = getRequiredPhotos(type);
-    const found = db
-      .select({ total: count() })
-      .from(evidencePhoto)
-      .where(and(eq(evidencePhoto.actionId, ecoAction.id), inArray(evidencePhoto.kind, required)));
-    return and(eq(ecoAction.type, type), sql`(${found}) = ${required.length}`);
-  }),
-);
-
-/** Oldest first, so nobody waits longer than the people behind them. */
-export async function getReviewQueue(limit = 100) {
-  const isPending = eq(ecoAction.status, "pending");
-  const [actions, incompleteCount] = await Promise.all([
-    selectActions({
-      where: and(isPending, hasPhotosForReview),
-      orderBy: [asc(ecoAction.createdAt)],
-      limit,
-    }),
-    db.$count(ecoAction, and(isPending, sql`not (${hasPhotosForReview})`)),
-  ]);
-
-  return { actions, incompleteCount };
-}
-
 /**
  * One action, limited to what this viewer may see. The author and staff see
  * everything. Others see approved actions only, without exact positions.
@@ -162,17 +142,42 @@ export async function getActionForViewer(actionId: string, viewer: { id: string;
       user: { columns: { name: true, isPublic: true } },
       pointEntry: { columns: { points: true } },
       photos: { orderBy: asc(evidencePhoto.kind) },
+      decisions: {
+        orderBy: asc(reviewDecision.isAppeal),
+        with: { reviewer: { columns: { name: true } } },
+      },
+      appeal: true,
     },
   });
   if (!action) return null;
 
   const isOwner = action.userId === viewer.id;
-  const hasFullAccess = isOwner || hasRole(viewer.role, "moderator");
+  const isStaff = hasRole(viewer.role, "moderator");
+  const hasFullAccess = isOwner || isStaff;
   if (!hasFullAccess && action.status !== "approved") return null;
 
   const { latitude, longitude } = action;
   const exactPosition: Coordinates | null =
     latitude === null || longitude === null ? null : { latitude, longitude };
+
+  const needsPhotos =
+    action.status === "pending" &&
+    !hasRequiredPhotos(
+      action.type,
+      action.photos.map((photo) => photo.kind),
+    );
+  const photos = action.photos.map((photo) => ({
+    id: photo.id,
+    kind: photo.kind,
+    width: photo.width,
+    height: photo.height,
+    takenAt: hasFullAccess ? photo.takenAt : null,
+    position:
+      hasFullAccess && photo.latitude !== null && photo.longitude !== null
+        ? { latitude: photo.latitude, longitude: photo.longitude }
+        : null,
+  }));
+  const [firstDecision] = action.decisions;
 
   return {
     id: action.id,
@@ -190,24 +195,80 @@ export async function getActionForViewer(actionId: string, viewer: { id: string;
     position: exactPosition && (hasFullAccess ? exactPosition : approximate(exactPosition)),
     locationSource: hasFullAccess ? action.locationSource : null,
     locationAccuracy: hasFullAccess ? action.locationAccuracy : null,
-    needsPhotos:
-      action.status === "pending" &&
-      !hasRequiredPhotos(
-        action.type,
-        action.photos.map((photo) => photo.kind),
-      ),
-    photos: action.photos.map((photo) => ({
-      id: photo.id,
-      kind: photo.kind,
-      width: photo.width,
-      height: photo.height,
-      takenAt: hasFullAccess ? photo.takenAt : null,
-      position:
-        hasFullAccess && photo.latitude !== null && photo.longitude !== null
-          ? { latitude: photo.latitude, longitude: photo.longitude }
-          : null,
-    })),
+    needsPhotos,
+    photos,
+    /** The review history, for the author and staff. Only staff see who decided. */
+    decisions: hasFullAccess
+      ? action.decisions.map(({ id, outcome, reason, note, isAppeal, createdAt, reviewer }) => ({
+          id,
+          outcome,
+          reason,
+          note,
+          isAppeal,
+          createdAt,
+          reviewerName: isStaff ? (reviewer?.name ?? "Deleted user") : null,
+        }))
+      : [],
+    appeal: hasFullAccess && action.appeal,
+    appealDeadline:
+      isOwner &&
+      firstDecision &&
+      canAppeal({
+        status: action.status,
+        hasAppeal: action.appeal !== null,
+        decidedAt: firstDecision.createdAt,
+      })
+        ? getAppealDeadline(firstDecision.createdAt)
+        : null,
+    /** Present for staff only. */
+    review: isStaff
+      ? {
+          block: getDecisionBlock({
+            status: action.status,
+            ownerId: action.userId,
+            reviewerId: viewer.id,
+            rejectedById: firstDecision?.reviewerId ?? null,
+            needsPhotos,
+          }),
+          flags: getReviewFlags({
+            occurredOn: action.occurredOn,
+            position: exactPosition,
+            photos,
+          }),
+          reusedPhotos: await findReusedPhotos(action.id, action.photos),
+        }
+      : null,
   };
+}
+
+export type ActionDetails = NonNullable<Awaited<ReturnType<typeof getActionForViewer>>>;
+
+/** Other actions that contain exactly the same photo. */
+async function findReusedPhotos(
+  actionId: string,
+  photos: { kind: PhotoKind; sha256: string }[],
+): Promise<{ kind: PhotoKind; actionId: string }[]> {
+  if (photos.length === 0) return [];
+
+  const matches = await db
+    .selectDistinct({ sha256: evidencePhoto.sha256, actionId: evidencePhoto.actionId })
+    .from(evidencePhoto)
+    .where(
+      and(
+        ne(evidencePhoto.actionId, actionId),
+        inArray(
+          evidencePhoto.sha256,
+          photos.map((photo) => photo.sha256),
+        ),
+      ),
+    )
+    .limit(5);
+
+  return matches.flatMap((match) =>
+    photos
+      .filter((photo) => photo.sha256 === match.sha256)
+      .map((photo) => ({ kind: photo.kind, actionId: match.actionId })),
+  );
 }
 
 /** Finds a photo's file, or null if this viewer may not open it. */
@@ -236,7 +297,12 @@ export async function getStatusCounts(userId?: string) {
     .where(userId ? eq(ecoAction.userId, userId) : undefined)
     .groupBy(ecoAction.status);
 
-  const counts = { pending: 0, approved: 0, rejected: 0 };
+  const counts: Record<ActionStatus, number> = {
+    pending: 0,
+    approved: 0,
+    rejected: 0,
+    appealed: 0,
+  };
   for (const row of rows) counts[row.status] = row.total;
   return counts;
 }
