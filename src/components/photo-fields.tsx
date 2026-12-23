@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef } from "react";
 import type { ActionType } from "@/lib/action-types";
 import { getPhotoLabel, getRequiredPhotos } from "@/lib/evidence";
 import type { PreparedPhoto } from "@/lib/prepare-photo";
@@ -19,14 +19,14 @@ export function PhotoFields({
   onBusyChange: (isBusy: boolean) => void;
   onSelect?: (photo: PreparedPhoto) => void;
 }) {
-  const [busyKinds, setBusyKinds] = useState<string[]>([]);
+  // A ref, because both photos can be prepared at once and each must see the current set.
+  const busyKinds = useRef(new Set<string>());
   const kinds = getRequiredPhotos(type ?? "community_cleanup");
 
   function handleBusyChange(kind: string, isBusy: boolean) {
-    const next = busyKinds.filter((other) => other !== kind);
-    if (isBusy) next.push(kind);
-    setBusyKinds(next);
-    onBusyChange(next.length > 0);
+    if (isBusy) busyKinds.current.add(kind);
+    else busyKinds.current.delete(kind);
+    onBusyChange(busyKinds.current.size > 0);
   }
 
   return (

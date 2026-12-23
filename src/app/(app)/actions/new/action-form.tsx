@@ -149,7 +149,8 @@ export function ActionForm({ today, earliestDate }: { today: string; earliestDat
             fieldErrors={state.fieldErrors}
             onBusyChange={setIsPreparingPhoto}
             onSelect={({ position }) => {
-              if (position && !pin) setPin({ ...position, source: "photo", accuracy: null });
+              if (!position) return;
+              setPin((current) => current ?? { ...position, source: "photo", accuracy: null });
             }}
           />
         </fieldset>
