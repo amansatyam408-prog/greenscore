@@ -8,7 +8,7 @@ import { db, type Transaction } from "@/db";
 import { ecoAction, evidencePhoto } from "@/db/schema";
 import { requireUser } from "@/lib/session";
 import { createActionSchema } from "@/lib/validation";
-import { deletePhotoFiles } from "@/server/evidence/storage";
+import { deletePhotoFiles, StorageError } from "@/server/evidence/storage";
 import {
   attachPhotos,
   preparePhotos,
@@ -25,6 +25,16 @@ const SAME_PHOTO: FormState = {
   message: CHECK_FIELDS,
   fieldErrors: { after: ["This is the same photo as the one before. Choose a different one."] },
 };
+
+/** Failures the user can do something about. Anything else is a bug and reaches the error page. */
+function describePhotoFailure(error: unknown): FormState {
+  if (error instanceof SamePhotoError) return SAME_PHOTO;
+  if (error instanceof StorageError) {
+    console.error("Could not store photos", error);
+    return { status: "error", message: "Your photos couldn't be uploaded. Try again in a minute." };
+  }
+  throw error;
+}
 
 export async function createAction(_state: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
@@ -73,8 +83,7 @@ export async function createAction(_state: FormState, formData: FormData): Promi
       }),
     );
   } catch (error) {
-    if (error instanceof SamePhotoError) return SAME_PHOTO;
-    throw error;
+    return describePhotoFailure(error);
   }
 
   revalidatePath("/", "layout");
@@ -126,11 +135,10 @@ export async function savePhotos(_state: FormState, formData: FormData): Promise
       }),
     );
   } catch (error) {
-    if (error instanceof SamePhotoError) return SAME_PHOTO;
     if (error instanceof NotEditableError) {
       return { status: "error", message: "Photos can only be changed while an action is pending." };
     }
-    throw error;
+    return describePhotoFailure(error);
   }
 
   revalidatePath("/", "layout");

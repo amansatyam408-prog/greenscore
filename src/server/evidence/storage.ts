@@ -12,6 +12,10 @@ type Storage = {
   isReady(): Promise<boolean>;
 };
 
+export class StorageError extends Error {}
+
+const MAX_ATTEMPTS = 3;
+
 function createLocalStorage(): Storage {
   const root = path.join(process.cwd(), ".data", "uploads");
   const resolve = (key: string) => path.join(root, key);
@@ -56,14 +60,39 @@ function createS3Storage(config: {
   });
   const bucketUrl = `${config.endpoint.replace(/\/$/, "")}/${config.bucket}`;
 
+  /**
+   * Next.js replaces `fetch` and turns the body of a `Request` into a stream, which drops the
+   * Content-Length that S3 requires. So only the signature comes from aws4fetch, and the body is
+   * passed to `fetch` separately.
+   */
+  async function send(method: string, url: string, body?: Buffer): Promise<Response> {
+    for (let attempt = 1; ; attempt++) {
+      const signed = await client.sign(url, {
+        method,
+        headers: body && { "content-type": "image/webp" },
+      });
+      try {
+        const response = await fetch(signed.url, {
+          method,
+          headers: signed.headers,
+          body: body && new Uint8Array(body),
+          cache: "no-store",
+        });
+        if (response.status < 500 || attempt === MAX_ATTEMPTS) return response;
+      } catch (cause) {
+        if (attempt === MAX_ATTEMPTS) {
+          throw new StorageError(`Storage ${method} got no response`, { cause });
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 200 * attempt));
+    }
+  }
+
   async function request(method: string, key: string, body?: Buffer) {
-    const response = await client.fetch(`${bucketUrl}/${key}`, {
-      method,
-      body: body && new Uint8Array(body),
-      headers: body && { "content-type": "image/webp" },
-    });
+    const response = await send(method, `${bucketUrl}/${key}`, body);
     if (!response.ok && response.status !== 404) {
-      throw new Error(`Storage ${method} failed with status ${response.status}`);
+      const code = /<Code>(\w+)<\/Code>/.exec(await response.text())?.[1] ?? "no error code";
+      throw new StorageError(`Storage ${method} failed with status ${response.status}, ${code}`);
     }
     return response;
   }
@@ -71,7 +100,7 @@ function createS3Storage(config: {
   return {
     async put(key, body) {
       const response = await request("PUT", key, body);
-      if (!response.ok) throw new Error("Storage bucket not found");
+      if (!response.ok) throw new StorageError("Storage bucket not found");
     },
     async get(key) {
       const response = await request("GET", key);
@@ -82,14 +111,13 @@ function createS3Storage(config: {
     },
     async prepare() {
       if (await this.isReady()) return;
-      const response = await client.fetch(bucketUrl, { method: "PUT" });
+      const response = await send("PUT", bucketUrl);
       if (!response.ok) {
-        throw new Error(`Could not create the photo bucket. Status ${response.status}`);
+        throw new StorageError(`Could not create the photo bucket. Status ${response.status}`);
       }
     },
     async isReady() {
-      const response = await client.fetch(bucketUrl, { method: "HEAD" });
-      return response.ok;
+      return (await send("HEAD", bucketUrl)).ok;
     },
   };
 }
