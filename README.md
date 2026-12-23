@@ -8,14 +8,15 @@ moderators review them, and approved actions earn points and tiers.
 | Area                                                          | State   |
 | ------------------------------------------------------------- | ------- |
 | Accounts, roles, dashboard, feed, leaderboard, profile, admin | Working |
-| Photo evidence and GPS                                        | Next    |
-| Moderator decisions and appeals                               | Planned |
+| Photo evidence, location and community map                    | Working |
+| Moderator decisions and appeals                               | Next    |
 | Automated photo checks                                        | Planned |
 | Community drives, rewards and certificates                    | Planned |
 
 ## Stack
 
-Next.js, TypeScript, Tailwind CSS, PostgreSQL with Drizzle ORM, and Better Auth.
+Next.js, TypeScript, Tailwind CSS, PostgreSQL with Drizzle ORM, Better Auth, sharp for images, and
+Leaflet with OpenStreetMap.
 
 ## Run it locally
 
@@ -31,6 +32,10 @@ npm run dev
 ```
 
 Open http://localhost:3000 and sign in with a test account from the login page.
+
+Photos are saved in `.data/uploads`. To use S3-compatible storage instead, fill in the `S3_*`
+variables in `.env.local`. This is required on Vercel. The sample photos are drawings made by
+`scripts/sample-photo.ts`.
 
 ## Commands
 
@@ -48,10 +53,10 @@ src/app          Pages. (public) is open to everyone, (app) needs an account
 src/components   Shared interface components
 src/db           Schema and database connection
 src/lib          Rules without side effects: scoring, validation, roles, dates
-src/server       Database queries and server actions
+src/server       Database queries, server actions and photo storage
 drizzle          SQL migrations
 scripts          Local database, migrations and sample data
-tests            Unit tests for the rules in src/lib
+tests            Unit tests for the rules and photo processing
 ```
 
 ## Design decisions
@@ -63,4 +68,11 @@ tests            Unit tests for the rules in src/lib
 - **Staff pages return "not found"** to other users, so they don't reveal that they exist.
 - **Names are private on request.** Private citizens leave the leaderboard and lose their name in
   the feed.
+- **Every photo is re-encoded.** The browser shrinks it to save mobile data. The server encodes it
+  again, which rejects files that only look like images and removes hidden metadata.
+- **Photos need permission.** They are served through `/api/photos/[id]`, never from a public bucket.
+  Until an action is approved, only its author and staff can open them.
+- **Public positions are rounded** to about 100 metres. Moderators see the exact pin.
+- **Location is a hint, not proof.** A browser can report any position, so the source and accuracy
+  are kept for the moderator and never approve an action.
 - **Role changes are recorded** in `audit_log` with who made them.
