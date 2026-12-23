@@ -9,8 +9,10 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   typedRoutes: true,
   devIndicators: false,
+  agentRules: false,
   allowedDevOrigins: previewHosts,
   experimental: {
+    agentUpgrade: false,
     serverActions: { allowedOrigins: previewHosts },
   },
 };

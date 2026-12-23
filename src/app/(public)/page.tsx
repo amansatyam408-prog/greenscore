@@ -21,7 +21,7 @@ export default async function HomePage() {
       <section className="bg-leaf-deep text-white">
         <div className="mx-auto grid max-w-6xl items-center gap-x-14 gap-y-12 px-4 pt-10 pb-16 sm:px-8 lg:grid-cols-[1.1fr_1fr] lg:pt-16 lg:pb-24">
           <div>
-            <h1 className="text-6xl leading-[0.95] heading sm:text-8xl">
+            <h1 className="text-[3.1rem] leading-[0.95] heading sm:text-8xl">
               <span className="block">Clean a street.</span>{" "}
               <span className="block">Plant a tree.</span>{" "}
               <span className="block">Get it on record.</span>
