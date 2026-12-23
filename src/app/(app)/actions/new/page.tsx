@@ -15,7 +15,7 @@ export default async function NewActionPage() {
     <>
       <PageHeader
         title="Log an action"
-        description="Describe what you did and where it happened."
+        description="Describe the work, mark the place and add your photos."
       />
       <ActionForm today={today} earliestDate={addDays(today, -MAX_ACTION_AGE_DAYS)} />
     </>

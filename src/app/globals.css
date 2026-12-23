@@ -74,3 +74,8 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Leaflet sets its own font on the map. */
+.leaflet-container {
+  font-family: inherit !important;
+}

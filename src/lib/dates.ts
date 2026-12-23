@@ -20,3 +20,13 @@ export function formatDate(value: string | Date): string {
     timeZone: isDateOnly ? "UTC" : TIME_ZONE,
   }).format(isDateOnly ? new Date(`${value}T00:00:00Z`) : value);
 }
+
+export function formatDateTime(value: Date): string {
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: TIME_ZONE,
+  }).format(value);
+}

@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { ActionIcon } from "@/components/action-icon";
+import { LocationPicker, type Pin } from "@/components/map/location-picker";
+import { PhotoFields } from "@/components/photo-fields";
 import { Button } from "@/components/ui/button";
 import { Field, FormMessage, inputClass } from "@/components/ui/field";
 import { ACTION_TYPE_DETAILS, ACTION_TYPES, type ActionType } from "@/lib/action-types";
@@ -14,6 +16,8 @@ export function ActionForm({ today, earliestDate }: { today: string; earliestDat
   const { state, onSubmit, isPending } = useFormAction(createAction);
   const [type, setType] = useState<ActionType | null>(null);
   const [participants, setParticipants] = useState("1");
+  const [pin, setPin] = useState<Pin | null>(null);
+  const [isPreparingPhoto, setIsPreparingPhoto] = useState(false);
 
   const errorFor = (field: string) => state.fieldErrors?.[field]?.[0];
   const points = type && calculatePoints({ type, participants: Number(participants) || 1 });
@@ -90,6 +94,12 @@ export function ActionForm({ today, earliestDate }: { today: string; earliestDat
           )}
         </Field>
 
+        <LocationPicker
+          pin={pin}
+          onChange={setPin}
+          error={errorFor("latitude") ?? errorFor("longitude")}
+        />
+
         <div className="grid gap-6 sm:grid-cols-2">
           <Field id="occurredOn" label="Date" error={errorFor("occurredOn")}>
             {(props) => (
@@ -124,6 +134,25 @@ export function ActionForm({ today, earliestDate }: { today: string; earliestDat
             )}
           </Field>
         </div>
+
+        <fieldset>
+          <legend className="font-semibold">Add photos</legend>
+          <p className="mt-1 mb-3 text-sm text-muted">
+            {type === "awareness_drive"
+              ? "Show the group during the session."
+              : "Take both from the same spot, so the change is easy to see."}{" "}
+            Other members can see them once your action is approved, so ask people before you
+            photograph them.
+          </p>
+          <PhotoFields
+            type={type}
+            fieldErrors={state.fieldErrors}
+            onBusyChange={setIsPreparingPhoto}
+            onSelect={({ position }) => {
+              if (position && !pin) setPin({ ...position, source: "photo", accuracy: null });
+            }}
+          />
+        </fieldset>
       </div>
 
       <aside className="rounded-panel border border-line bg-surface p-5 md:sticky md:top-6">
@@ -141,11 +170,11 @@ export function ActionForm({ today, earliestDate }: { today: string; earliestDat
             <dd className="figures">{points?.groupBonus ?? 0}</dd>
           </div>
         </dl>
-        <Button className="mt-5 w-full" disabled={isPending}>
-          {isPending ? "Saving" : "Submit for review"}
+        <Button className="mt-5 w-full" disabled={isPending || isPreparingPhoto}>
+          {isPending ? "Uploading" : "Submit for review"}
         </Button>
         <p className="mt-3 text-sm text-muted">
-          Photo upload isn&apos;t available yet. Your action stays pending until you can add photos.
+          You can submit without photos and add them later. Review starts once they&apos;re in.
         </p>
       </aside>
     </form>
