@@ -9,8 +9,8 @@ moderators review them, and approved actions earn points and tiers.
 | ------------------------------------------------------------- | ------- |
 | Accounts, roles, dashboard, feed, leaderboard, profile, admin | Working |
 | Photo evidence, location and community map                    | Working |
-| Moderator decisions and appeals                               | Next    |
-| Automated photo checks                                        | Planned |
+| Moderator decisions, appeals and decision log                 | Working |
+| Automated photo checks                                        | Next    |
 | Community drives, rewards and certificates                    | Planned |
 
 ## Stack
@@ -70,7 +70,7 @@ New accounts are citizens. Make the first admin with
 src/app          Pages. (public) is open to everyone, (app) needs an account
 src/components   Shared interface components
 src/db           Schema and database connection
-src/lib          Rules without side effects: scoring, validation, roles, dates
+src/lib          Rules without side effects: scoring, reviews, validation, roles, dates
 src/server       Database queries, server actions and photo storage
 drizzle          SQL migrations
 scripts          Local database, migrations and sample data
@@ -93,4 +93,12 @@ tests            Unit tests for the rules and photo processing
 - **Public positions are rounded** to about 100 metres. Moderators see the exact pin.
 - **Location is a hint, not proof.** A browser can report any position, so the source and accuracy
   are kept for the moderator and never approve an action.
+- **A decision and its points are saved together.** The action is locked in one transaction, so two
+  moderators can't both decide and points can't be awarded without an approval.
+- **Reviews stay independent.** Nobody can decide on their own action, and an appeal goes to someone
+  other than the moderator who rejected it. An action can be appealed once, within 14 days.
+- **Moderators decide on what they saw.** If the citizen replaces a photo during the review, the
+  decision is refused.
+- **Decisions are only ever added.** `review_decision` keeps the reviewer, reason and note, and admins
+  can read it as a log. Citizens see the reason without the reviewer's name.
 - **Role changes are recorded** in `audit_log` with who made them.

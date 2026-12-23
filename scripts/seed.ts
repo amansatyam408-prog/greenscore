@@ -8,6 +8,7 @@ import type { ActionType } from "../src/lib/action-types";
 import { addDays, todayInIndia } from "../src/lib/dates";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from "../src/lib/demo-accounts";
 import { getRequiredPhotos } from "../src/lib/evidence";
+import type { ActionStatus } from "../src/lib/review";
 import type { Role } from "../src/lib/roles";
 import { calculatePoints } from "../src/lib/scoring";
 import { processImage } from "../src/server/evidence/images";
@@ -29,7 +30,7 @@ const PLACE_WITHOUT_PHOTOS = "Rajendra Nagar park";
 type SeedAction = [
   email: string,
   type: ActionType,
-  status: "pending" | "approved" | "rejected",
+  status: ActionStatus,
   daysAgo: number,
   participants: number,
   locationName: string,
@@ -184,6 +185,16 @@ const actions: SeedAction[] = [
   ],
   [
     "sana@greenscore.test",
+    "waste_segregation",
+    "appealed",
+    7,
+    5,
+    "Bodhgaya market",
+    [24.696, 84.991],
+    "Placed marked bins outside twelve tea stalls and showed the owners how to sort.",
+  ],
+  [
+    "sana@greenscore.test",
     "tree_planting",
     "pending",
     1,
@@ -271,6 +282,26 @@ try {
             takenAt: new Date(`${occurredOn}T${kind === "before" ? "02:10" : "04:45"}:00Z`),
             latitude: latitude + 0.0002,
             longitude: longitude - 0.0001,
+          });
+        }
+      }
+
+      if (status !== "pending") {
+        const isApproved = status === "approved";
+        const decidedAt = new Date(`${addDays(occurredOn, 1)}T09:30:00Z`);
+        await tx.insert(schema.reviewDecision).values({
+          actionId: action!.id,
+          reviewerId: userIds.get("moderator@greenscore.test")!,
+          outcome: isApproved ? "approved" : "rejected",
+          reason: isApproved ? null : "photos_unclear",
+          note: isApproved ? "" : "I can't tell from the photo what was done or who took part.",
+          createdAt: decidedAt,
+        });
+        if (status === "appealed") {
+          await tx.insert(schema.appeal).values({
+            actionId: action!.id,
+            message: "The bins are on the left of the second photo, with green and blue lids.",
+            createdAt: new Date(decidedAt.getTime() + 60 * 60 * 1000),
           });
         }
       }
