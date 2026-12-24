@@ -10,13 +10,13 @@ moderators review them, and approved actions earn points and tiers.
 | Accounts, roles, dashboard, feed, leaderboard, profile, admin | Working |
 | Photo evidence, location and community map                    | Working |
 | Moderator decisions, appeals and decision log                 | Working |
-| Automated photo checks                                        | Next    |
-| Community drives, rewards and certificates                    | Planned |
+| Automated photo checks                                        | Working |
+| Community drives, rewards and certificates                    | Next    |
 
 ## Stack
 
-Next.js, TypeScript, Tailwind CSS, PostgreSQL with Drizzle ORM, Better Auth, sharp for images, and
-Leaflet with OpenStreetMap.
+Next.js, TypeScript, Tailwind CSS, PostgreSQL with Drizzle ORM, Better Auth, sharp for images,
+Leaflet with OpenStreetMap, and ONNX Runtime for the photo checks.
 
 ## Run it locally
 
@@ -35,14 +35,14 @@ Open http://localhost:3000 and sign in with a test account from the login page.
 
 Photos are saved in `.data/uploads`. To use S3-compatible storage instead, fill in the `AWS_*`
 variables in `.env.local`. This is required on Vercel. The sample photos are drawings made by
-`scripts/sample-photo.ts`.
+`scripts/sample-photo.ts`, and AI-generated photos for the actions that wait for a review.
 
 ## Deploy to Vercel
 
-`vercel.json` runs new migrations before each build and keeps the app in Singapore, so create the
-Neon project in the same region. Neon's
-Vercel integration sets `DATABASE_URL` and the `AWS_*` variables. The build creates the private photo
-bucket. These variables are used:
+`vercel.json` keeps the app in Singapore, so create the Neon project in the same region. Before each
+build it runs new migrations, creates the private photo bucket and checks photos that the current
+model hasn't seen. Neon's Vercel integration sets `DATABASE_URL` and the `AWS_*` variables. These
+variables are used:
 
 | Variable                                   | Value                                        |
 | ------------------------------------------ | -------------------------------------------- |
@@ -57,12 +57,14 @@ New accounts are citizens. Make the first admin with
 
 ## Commands
 
-| Command               | Purpose                                                      |
-| --------------------- | ------------------------------------------------------------ |
-| `npm run check`       | Formatting, lint, types and tests                            |
-| `npm run format`      | Format every file                                            |
-| `npm run db:generate` | Create a migration after editing `src/db/schema.ts`          |
-| `npm run db:seed`     | **Replaces** local data. Refuses to run on a remote database |
+| Command                   | Purpose                                                      |
+| ------------------------- | ------------------------------------------------------------ |
+| `npm run check`           | Formatting, lint, types and tests                            |
+| `npm run format`          | Format every file                                            |
+| `npm run checks:run`      | Check stored photos that the current model hasn't seen       |
+| `npm run checks:evaluate` | Measure the photo checks, see [ml/README.md](ml/README.md)   |
+| `npm run db:generate`     | Create a migration after editing `src/db/schema.ts`          |
+| `npm run db:seed`         | **Replaces** local data. Refuses to run on a remote database |
 
 ## Structure
 
@@ -71,7 +73,9 @@ src/app          Pages. (public) is open to everyone, (app) needs an account
 src/components   Shared interface components
 src/db           Schema and database connection
 src/lib          Rules without side effects: scoring, reviews, validation, roles, dates
-src/server       Database queries, server actions and photo storage
+src/server       Database queries, server actions, photo storage and photo checks
+ml               Training script and results of the photo checks
+models           The trained model
 drizzle          SQL migrations
 scripts          Local database, migrations and sample data
 tests            Unit tests for the rules and photo processing
@@ -95,6 +99,10 @@ tests            Unit tests for the rules and photo processing
   are kept for the moderator and never approve an action.
 - **A decision and its points are saved together.** The action is locked in one transaction, so two
   moderators can't both decide and points can't be awarded without an approval.
+- **The model gives hints and people decide.** Its results become a risk score that only staff see.
+  [ml/README.md](ml/README.md) lists how often it is right and what it misses.
+- **Photo checks run after the reply.** A citizen never waits for them, and a failed check can't
+  lose a submission. A moderator can repeat it.
 - **Reviews stay independent.** Nobody can decide on their own action, and an appeal goes to someone
   other than the moderator who rejected it. An action can be appealed once, within 14 days.
 - **Moderators decide on what they saw.** If the citizen replaces a photo during the review, the
