@@ -18,6 +18,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "storage:prepare": "tsx scripts/prepare-storage.ts",
+    "checks:run": "tsx scripts/run-checks.ts",
+    "checks:evaluate": "tsx scripts/evaluate-checks.ts",
     "db:seed": "tsx scripts/seed.ts",
     "format": "prettier --write ."
   },
@@ -30,6 +32,7 @@
     "leaflet": "^1.9.4",
     "lucide-react": "^1.96.0",
     "next": "^16.5.3",
+    "onnxruntime-node": "^1.31.1",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

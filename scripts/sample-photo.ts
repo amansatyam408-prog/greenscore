@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import sharp from "sharp";
 import type { ActionType } from "../src/lib/action-types";
 import type { PhotoKind } from "../src/lib/evidence";
@@ -101,4 +102,26 @@ export async function drawSamplePhoto(
   </svg>`;
 
   return sharp(Buffer.from(svg)).jpeg({ quality: 85 }).toBuffer();
+}
+
+/** An AI-generated photo from scripts/sample-photos, or an altered copy of it. */
+export async function readSamplePhoto(
+  name: string,
+  kind: PhotoKind,
+  isAltered = false,
+): Promise<Buffer> {
+  const photo = await readFile(new URL(`./sample-photos/${name}-${kind}.jpg`, import.meta.url));
+  if (!isAltered) return photo;
+
+  const { width, height } = await sharp(photo).metadata();
+  return sharp(photo)
+    .extract({
+      left: Math.round(width * 0.06),
+      top: Math.round(height * 0.04),
+      width: Math.round(width * 0.88),
+      height: Math.round(height * 0.88),
+    })
+    .flop()
+    .jpeg({ quality: 60 })
+    .toBuffer();
 }
