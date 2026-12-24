@@ -1,18 +1,13 @@
 import "server-only";
-import { and, asc, count, desc, eq, inArray, ne, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { ecoAction, evidencePhoto, pointEntry, reviewDecision, user } from "@/db/schema";
 import { type ActionType } from "@/lib/action-types";
 import { hasRequiredPhotos, type PhotoKind } from "@/lib/evidence";
 import { approximate, type Coordinates } from "@/lib/geo";
-import {
-  canAppeal,
-  getAppealDeadline,
-  getDecisionBlock,
-  getReviewFlags,
-  type ActionStatus,
-} from "@/lib/review";
+import { canAppeal, getAppealDeadline, getDecisionBlock, type ActionStatus } from "@/lib/review";
 import { hasRole, type Role } from "@/lib/roles";
+import { getAssessments } from "./assessments";
 
 const PRIVATE_NAME = "Private citizen";
 
@@ -230,46 +225,13 @@ export async function getActionForViewer(actionId: string, viewer: { id: string;
             rejectedById: firstDecision?.reviewerId ?? null,
             needsPhotos,
           }),
-          flags: getReviewFlags({
-            occurredOn: action.occurredOn,
-            position: exactPosition,
-            photos,
-          }),
-          reusedPhotos: await findReusedPhotos(action.id, action.photos),
+          assessment: (await getAssessments([action.id])).get(action.id)!,
         }
       : null,
   };
 }
 
 export type ActionDetails = NonNullable<Awaited<ReturnType<typeof getActionForViewer>>>;
-
-/** Other actions that contain exactly the same photo. */
-async function findReusedPhotos(
-  actionId: string,
-  photos: { kind: PhotoKind; sha256: string }[],
-): Promise<{ kind: PhotoKind; actionId: string }[]> {
-  if (photos.length === 0) return [];
-
-  const matches = await db
-    .selectDistinct({ sha256: evidencePhoto.sha256, actionId: evidencePhoto.actionId })
-    .from(evidencePhoto)
-    .where(
-      and(
-        ne(evidencePhoto.actionId, actionId),
-        inArray(
-          evidencePhoto.sha256,
-          photos.map((photo) => photo.sha256),
-        ),
-      ),
-    )
-    .limit(5);
-
-  return matches.flatMap((match) =>
-    photos
-      .filter((photo) => photo.sha256 === match.sha256)
-      .map((photo) => ({ kind: photo.kind, actionId: match.actionId })),
-  );
-}
 
 /** Finds a photo's file, or null if this viewer may not open it. */
 export async function getPhotoForViewer(photoId: string, viewer: { id: string; role: Role }) {

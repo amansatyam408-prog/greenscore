@@ -19,4 +19,7 @@ if (process.env.NODE_ENV !== "production") globalForDb.pool = pool;
 
 export const db = drizzle(pool, { schema });
 
+/** For scripts, which would otherwise wait for idle connections before they exit. */
+export const closeDatabase = () => pool.end();
+
 export type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];

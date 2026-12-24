@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAppeal, getDecisionBlock, getReviewFlags } from "@/lib/review";
+import { canAppeal, getDecisionBlock } from "@/lib/review";
 import { decisionSchema } from "@/lib/validation";
 
 const pending = {
@@ -51,45 +51,6 @@ describe("canAppeal", () => {
     expect(canAppeal({ ...rejected, hasAppeal: true }, now)).toBe(false);
     expect(canAppeal({ ...rejected, status: "approved" }, now)).toBe(false);
     expect(canAppeal({ ...rejected, status: "appealed" }, now)).toBe(false);
-  });
-});
-
-describe("getReviewFlags", () => {
-  const pin = { latitude: 25.6, longitude: 85.1 };
-  const photo = { takenAt: new Date("2026-12-20T05:00:00Z"), position: pin };
-  const action = {
-    occurredOn: "2026-12-20",
-    position: pin,
-    photos: [
-      { ...photo, kind: "before" as const },
-      { ...photo, kind: "after" as const, takenAt: new Date("2026-12-20T08:00:00Z") },
-    ],
-  };
-  const [before, after] = action.photos as [
-    (typeof action.photos)[number],
-    (typeof action.photos)[number],
-  ];
-
-  it("stays quiet when the photos match the claim, or carry no metadata", () => {
-    expect(getReviewFlags(action)).toEqual([]);
-    const bare = action.photos.map((item) => ({ ...item, takenAt: null, position: null }));
-    expect(getReviewFlags({ ...action, photos: bare })).toEqual([]);
-  });
-
-  it("compares dates in Indian time", () => {
-    // 19:00 UTC on 20 Dec is already 21 Dec in India, which is within one day.
-    const late = { ...after, takenAt: new Date("2026-12-20T19:00:00Z") };
-    expect(getReviewFlags({ ...action, photos: [before, late] })).toEqual([]);
-  });
-
-  it("points out old photos, distant photos and a reversed order", () => {
-    const old = { ...after, takenAt: new Date("2026-11-02T05:00:00Z") };
-    const distant = { ...before, position: { latitude: 25.7, longitude: 85.1 } };
-    expect(getReviewFlags({ ...action, photos: [distant, old] })).toEqual([
-      "The before photo was taken 11 km from the pin.",
-      "The after photo was taken on 2 Nov 2026, but the action is dated 20 Dec 2026.",
-      "The after photo is older than the before photo.",
-    ]);
   });
 });
 

@@ -16,6 +16,7 @@ import {
 import { calculatePoints } from "@/lib/scoring";
 import { requireRole, requireUser } from "@/lib/session";
 import { appealSchema, decisionSchema } from "@/lib/validation";
+import { runPhotoChecks } from "@/server/checks/run";
 import type { FormState } from "./form-state";
 
 const fail = (message: string): FormState => ({ status: "error", message });
@@ -130,4 +131,17 @@ export async function appealAction(_state: FormState, formData: FormData): Promi
 
   revalidatePath("/", "layout");
   return { status: "success", message: "Appeal sent." };
+}
+
+/** Repeats the automated checks when they failed or haven't finished. */
+export async function repeatPhotoChecks(_state: FormState, formData: FormData): Promise<FormState> {
+  await requireRole("moderator");
+  const actionId = z.uuid().safeParse(formData.get("actionId"));
+  if (!actionId.success) return fail("This action no longer exists.");
+
+  if (!(await runPhotoChecks(actionId.data))) {
+    return fail("The checks couldn't run. You can try again, or decide without them.");
+  }
+  revalidatePath("/", "layout");
+  return { status: "success", message: "Photos checked." };
 }

@@ -7,6 +7,7 @@ import { ACTION_TYPES } from "@/lib/action-types";
 import { getRequiredPhotos } from "@/lib/evidence";
 import { APPEAL_WINDOW_DAYS, getAppealDeadline } from "@/lib/review";
 import { selectActions } from "./actions";
+import { getAssessments } from "./assessments";
 
 /** True for actions that have every photo their type requires. */
 const hasPhotosForReview = or(
@@ -60,7 +61,14 @@ export async function getReviewQueue(view: QueueView, reviewerId: string, limit 
     ),
   ]);
 
-  return { actions, newCount, appealCount, incompleteCount, heldBackCount };
+  const assessments = await getAssessments(actions.map((action) => action.id));
+  return {
+    actions: actions.map((action) => ({ ...action, assessment: assessments.get(action.id)! })),
+    newCount,
+    appealCount,
+    incompleteCount,
+    heldBackCount,
+  };
 }
 
 /** Rejected actions their author can still appeal. */

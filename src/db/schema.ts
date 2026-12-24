@@ -1,6 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import {
   bigint,
+  bit,
   boolean,
   check,
   date,
@@ -10,13 +11,16 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
+  real,
   text,
   timestamp,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { ACTION_TYPES } from "../lib/action-types";
+import { ACTION_TYPES, type ActionType } from "../lib/action-types";
 import { LOCATION_SOURCES, PHOTO_KINDS } from "../lib/evidence";
+import { APPEARANCE_BITS, LAYOUT_BITS } from "../lib/photo-checks";
 import { ACTION_STATUSES, DECISION_OUTCOMES, REJECTION_REASONS } from "../lib/review";
 import { ROLES } from "../lib/roles";
 
@@ -163,6 +167,41 @@ export const evidencePhoto = pgTable(
   (table) => [
     uniqueIndex("evidence_photo_action_kind_idx").on(table.actionId, table.kind),
     index("evidence_photo_sha256_idx").on(table.sha256),
+  ],
+);
+
+/**
+ * What the model found in one photo. Results are only comparable between equal model versions.
+ * A missing row means the checks haven't run yet, which never blocks a review.
+ */
+export const photoCheck = pgTable("photo_check", {
+  photoId: uuid("photo_id")
+    .primaryKey()
+    .references(() => evidencePhoto.id, { onDelete: "cascade" }),
+  modelVersion: integer("model_version").notNull(),
+  appearance: bit("appearance", { dimensions: APPEARANCE_BITS }).notNull(),
+  layout: bit("layout", { dimensions: LAYOUT_BITS }).notNull(),
+  typeScores: jsonb("type_scores").$type<Record<ActionType, number>>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** How a before and an after photo compare. Replacing either photo removes the result. */
+export const photoPairCheck = pgTable(
+  "photo_pair_check",
+  {
+    beforeId: uuid("before_id")
+      .notNull()
+      .references(() => evidencePhoto.id, { onDelete: "cascade" }),
+    afterId: uuid("after_id")
+      .notNull()
+      .references(() => evidencePhoto.id, { onDelete: "cascade" }),
+    modelVersion: integer("model_version").notNull(),
+    placeMatch: real("place_match").notNull(),
+    isSamePhoto: boolean("is_same_photo").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.beforeId, table.afterId] }),
+    index("photo_pair_check_after_idx").on(table.afterId),
   ],
 );
 

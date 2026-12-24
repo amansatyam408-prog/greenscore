@@ -1,8 +1,7 @@
 import "./load-env";
 import { randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { Pool } from "pg";
+import { closeDatabase, db } from "../src/db";
 import * as schema from "../src/db/schema";
 import type { ActionType } from "../src/lib/action-types";
 import { addDays, todayInIndia } from "../src/lib/dates";
@@ -11,9 +10,10 @@ import { getRequiredPhotos } from "../src/lib/evidence";
 import type { ActionStatus } from "../src/lib/review";
 import type { Role } from "../src/lib/roles";
 import { calculatePoints } from "../src/lib/scoring";
+import { getUncheckedActionIds, runPhotoChecks } from "../src/server/checks/run";
 import { processImage } from "../src/server/evidence/images";
 import { deletePhotoFiles, savePhotoFiles } from "../src/server/evidence/storage";
-import { drawSamplePhoto } from "./sample-photo";
+import { drawSamplePhoto, readSamplePhoto } from "./sample-photo";
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (!["localhost", "127.0.0.1"].includes(databaseUrl.hostname)) {
@@ -26,6 +26,17 @@ if (process.env.AWS_ENDPOINT_URL_S3) {
 
 /** Left incomplete to show what a citizen sees when photos are missing. */
 const PLACE_WITHOUT_PHOTOS = "Rajendra Nagar park";
+
+/**
+ * Realistic photos for the actions that can be reviewed, so the photo checks have something to
+ * look at. The second lake cleanup reuses the first one's photos, as a cheat would.
+ */
+const PHOTOS_OF_PLACE: Record<string, { name: string; isAltered?: boolean }> = {
+  "Pipliyapala Lake": { name: "lake" },
+  "Sirpur Lake": { name: "lake", isAltered: true },
+  "Magadh University campus": { name: "campus" },
+  "Bodhgaya market": { name: "market" },
+};
 
 type SeedAction = [
   email: string,
@@ -174,6 +185,16 @@ const actions: SeedAction[] = [
     "Picked up litter from the lake walking track with a morning walkers' group.",
   ],
   [
+    "vikram@greenscore.test",
+    "community_cleanup",
+    "pending",
+    1,
+    12,
+    "Sirpur Lake",
+    [22.702, 75.815],
+    "Cleaned the whole lakeside path with friends and filled several sacks.",
+  ],
+  [
     "sana@greenscore.test",
     "water_conservation",
     "approved",
@@ -214,9 +235,6 @@ const actions: SeedAction[] = [
     "Replaced four dead roadside saplings and added fresh soil and supports.",
   ],
 ];
-
-const pool = new Pool({ connectionString: databaseUrl.href });
-const db = drizzle(pool, { schema });
 
 try {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
@@ -268,8 +286,13 @@ try {
         .returning({ id: schema.ecoAction.id });
 
       if (locationName !== PLACE_WITHOUT_PHOTOS) {
+        const samplePhoto = PHOTOS_OF_PLACE[locationName];
         for (const kind of getRequiredPhotos(type)) {
-          const image = await processImage(await drawSamplePhoto(type, kind, index));
+          const image = await processImage(
+            samplePhoto
+              ? await readSamplePhoto(samplePhoto.name, kind, samplePhoto.isAltered)
+              : await drawSamplePhoto(type, kind, index),
+          );
           const storageKey = `evidence/${randomUUID()}`;
           await savePhotoFiles(storageKey, image);
           await tx.insert(schema.evidencePhoto).values({
@@ -282,6 +305,7 @@ try {
             takenAt: new Date(`${occurredOn}T${kind === "before" ? "02:10" : "04:45"}:00Z`),
             latitude: latitude + 0.0002,
             longitude: longitude - 0.0001,
+            createdAt: new Date(`${occurredOn}T12:00:00Z`),
           });
         }
       }
@@ -317,7 +341,8 @@ try {
   });
 
   await deletePhotoFiles(oldPhotos.map((photo) => photo.storageKey));
+  for (const actionId of await getUncheckedActionIds()) await runPhotoChecks(actionId);
   console.log(`Seeded ${people.length} people and ${actions.length} actions.`);
 } finally {
-  await pool.end();
+  await closeDatabase();
 }

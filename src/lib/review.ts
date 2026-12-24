@@ -1,7 +1,3 @@
-import { addDays, formatDate, todayInIndia } from "./dates";
-import type { PhotoKind } from "./evidence";
-import { distanceBetween, formatDistance, type Coordinates } from "./geo";
-
 export const ACTION_STATUSES = ["pending", "approved", "rejected", "appealed"] as const;
 export type ActionStatus = (typeof ACTION_STATUSES)[number];
 
@@ -75,46 +71,4 @@ export function getDecisionBlock(input: {
     return "same_reviewer";
   }
   return null;
-}
-
-const FAR_FROM_PIN_METRES = 500;
-
-type PhotoFacts = { kind: PhotoKind; takenAt: Date | null; position: Coordinates | null };
-
-/**
- * Differences between the claim and the photos' own metadata. Metadata can be wrong for honest
- * reasons, so these are prompts for a moderator to look closer and never reject anything.
- */
-export function getReviewFlags(action: {
-  occurredOn: string;
-  position: Coordinates | null;
-  photos: PhotoFacts[];
-}): string[] {
-  const flags: string[] = [];
-
-  for (const { kind, takenAt, position } of action.photos) {
-    if (takenAt) {
-      const takenOn = todayInIndia(takenAt);
-      // Work can start the evening before, so one day either side is normal.
-      if (takenOn < addDays(action.occurredOn, -1) || takenOn > addDays(action.occurredOn, 1)) {
-        flags.push(
-          `The ${kind} photo was taken on ${formatDate(takenOn)}, but the action is dated ${formatDate(action.occurredOn)}.`,
-        );
-      }
-    }
-    if (position && action.position) {
-      const distance = distanceBetween(position, action.position);
-      if (distance > FAR_FROM_PIN_METRES) {
-        flags.push(`The ${kind} photo was taken ${formatDistance(distance)} from the pin.`);
-      }
-    }
-  }
-
-  const before = action.photos.find((photo) => photo.kind === "before")?.takenAt;
-  const after = action.photos.find((photo) => photo.kind === "after")?.takenAt;
-  if (before && after && after < before) {
-    flags.push("The after photo is older than the before photo.");
-  }
-
-  return flags;
 }

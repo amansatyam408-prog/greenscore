@@ -3,11 +3,13 @@
 import { and, count, eq, gte } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { db, type Transaction } from "@/db";
 import { ecoAction, evidencePhoto } from "@/db/schema";
 import { requireUser } from "@/lib/session";
 import { createActionSchema } from "@/lib/validation";
+import { runPhotoChecks } from "@/server/checks/run";
 import { deletePhotoFiles, StorageError } from "@/server/evidence/storage";
 import {
   attachPhotos,
@@ -86,6 +88,8 @@ export async function createAction(_state: FormState, formData: FormData): Promi
     return describePhotoFailure(error);
   }
 
+  // The checks help the moderator later, so the citizen doesn't wait for them.
+  after(() => runPhotoChecks(actionId));
   revalidatePath("/", "layout");
   redirect(`/actions/${actionId}?saved=1`);
 }
@@ -141,6 +145,7 @@ export async function savePhotos(_state: FormState, formData: FormData): Promise
     return describePhotoFailure(error);
   }
 
+  after(() => runPhotoChecks(id.data));
   revalidatePath("/", "layout");
   return { status: "success", message: "Photos saved." };
 }
