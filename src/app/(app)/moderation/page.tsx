@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ActionRow } from "@/components/action-row";
 import { FilterLinks } from "@/components/filter-links";
+import { RiskPill } from "@/components/risk-pill";
 import { FormMessage } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/layout";
 import { requireRole } from "@/lib/session";
@@ -52,7 +53,9 @@ export default async function ModerationPage({ searchParams }: PageProps<"/moder
         {queue.actions.length > 0 ? (
           <ul className="divide-y divide-line">
             {queue.actions.map((action) => (
-              <ActionRow key={action.id} action={action} showAuthor showPhotos />
+              <ActionRow key={action.id} action={action} showAuthor showPhotos>
+                <RiskPill {...action.assessment} />
+              </ActionRow>
             ))}
           </ul>
         ) : (

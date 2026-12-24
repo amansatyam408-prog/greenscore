@@ -13,6 +13,10 @@ const rules = [
     text: "Show the place before and after your work. An awareness drive needs one photo of the session.",
   },
   {
+    title: "Software checks, people decide",
+    text: "A program looks for copied photos, before and after photos of different places, and photos that don't fit the action. It points these out to a moderator and never decides.",
+  },
+  {
     title: "Location isn't proof",
     text: "A phone's location can be faked, so it supports a claim and never settles one.",
   },
