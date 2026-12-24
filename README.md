@@ -11,12 +11,12 @@ moderators review them, and approved actions earn points and tiers.
 | Photo evidence, location and community map                    | Working |
 | Moderator decisions, appeals and decision log                 | Working |
 | Automated photo checks                                        | Working |
-| Community drives, rewards and certificates                    | Next    |
+| Community drives, rewards and certificates                    | Working |
 
 ## Stack
 
 Next.js, TypeScript, Tailwind CSS, PostgreSQL with Drizzle ORM, Better Auth, sharp for images,
-Leaflet with OpenStreetMap, and ONNX Runtime for the photo checks.
+Leaflet with OpenStreetMap, uqr for QR codes, and ONNX Runtime for the photo checks.
 
 ## Run it locally
 
@@ -49,6 +49,7 @@ variables are used:
 | `DATABASE_URL`                             | Pooled connection string from Neon           |
 | `BETTER_AUTH_SECRET`                       | At least 32 random characters                |
 | `AWS_*`                                    | Endpoint, region and keys of the photo store |
+| `BETTER_AUTH_URL`                          | Optional. Public address used in QR codes    |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in                               |
 | `ENABLE_PASSWORD_LOGIN`                    | `true` on test sites only                    |
 
@@ -84,7 +85,7 @@ tests            Unit tests for the rules and photo processing
 ## Design decisions
 
 - **A score is never stored.** It is the sum of `point_entry` rows, and each row points to the
-  action that earned it. A unique index stops an action from being paid twice.
+  action that earned it. A unique index stops an action from paying the same person twice.
 - **Permissions are checked on the server** in every page and action. Hiding a link is only a
   convenience.
 - **Staff pages return "not found"** to other users, so they don't reveal that they exist.
@@ -109,4 +110,12 @@ tests            Unit tests for the rules and photo processing
   decision is refused.
 - **Decisions are only ever added.** `review_decision` keeps the reviewer, reason and note, and admins
   can read it as a log. Citizens see the reason without the reviewer's name.
-- **Role changes are recorded** in `audit_log` with who made them.
+- **Staff changes are recorded** in `audit_log` with who made them: roles, rewards, and drives that
+  staff cancelled.
+- **A drive is one action.** The organiser logs it once and marks who came, so one set of photos can't
+  be sent in by everyone. A moderator sees that list and can't decide on a drive that pays them.
+- **The attendance list is the organiser's word.** Moderators can't confirm it from photos, so
+  people who also logged the same work themselves that day raise the risk score.
+- **A certificate is a snapshot.** Its name and totals stay as they were, so a printed copy always
+  matches the online check. Its random code is the only way to find it, and its owner can delete it.
+- **Sample rewards can't be used.** They are marked everywhere until a partner agrees.

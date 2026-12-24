@@ -17,11 +17,14 @@ export function DecisionForm({
   actionId,
   photoIds,
   points,
+  attendeeCount,
   isAppeal,
 }: {
   actionId: string;
   photoIds: string[];
   points: number;
+  /** People besides the author who get the same points. */
+  attendeeCount: number;
   isAppeal: boolean;
 }) {
   const { state, onSubmit, isPending } = useFormAction(decideAction);
@@ -33,7 +36,10 @@ export function DecisionForm({
     {
       value: "approved",
       label: "Approve",
-      text: `Adds ${points} points to the citizen's score`,
+      text:
+        attendeeCount > 0
+          ? `Gives ${points} points to each of ${attendeeCount + 1} people`
+          : `Adds ${points} points to the citizen's score`,
       checked: "has-checked:border-leaf has-checked:bg-leaf-soft",
     },
     {

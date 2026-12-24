@@ -1,7 +1,14 @@
 import "server-only";
-import { and, asc, count, desc, eq, inArray, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, inArray, or, type SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { ecoAction, evidencePhoto, pointEntry, reviewDecision, user } from "@/db/schema";
+import {
+  driveParticipant,
+  ecoAction,
+  evidencePhoto,
+  pointEntry,
+  reviewDecision,
+  user,
+} from "@/db/schema";
 import { type ActionType } from "@/lib/action-types";
 import { hasRequiredPhotos, type PhotoKind } from "@/lib/evidence";
 import { approximate, type Coordinates } from "@/lib/geo";
@@ -21,6 +28,7 @@ const actionColumns = {
   status: ecoAction.status,
   createdAt: ecoAction.createdAt,
   points: pointEntry.points,
+  authorId: user.id,
   authorName: user.name,
   authorIsPublic: user.isPublic,
 };
@@ -40,7 +48,10 @@ export async function selectActions({
     .select(actionColumns)
     .from(ecoAction)
     .innerJoin(user, eq(user.id, ecoAction.userId))
-    .leftJoin(pointEntry, eq(pointEntry.actionId, ecoAction.id))
+    .leftJoin(
+      pointEntry,
+      and(eq(pointEntry.actionId, ecoAction.id), eq(pointEntry.userId, ecoAction.userId)),
+    )
     .where(where)
     .orderBy(...orderBy)
     .limit(limit);
@@ -78,9 +89,21 @@ export async function selectActions({
 
 export type ActionRecord = Awaited<ReturnType<typeof selectActions>>[number];
 
+/** Actions this person logged, and those a drive's organiser logged with them on the list. */
+const isOwnOrEarned = (userId: string) =>
+  or(
+    eq(ecoAction.userId, userId),
+    exists(
+      db
+        .select({ id: pointEntry.id })
+        .from(pointEntry)
+        .where(and(eq(pointEntry.actionId, ecoAction.id), eq(pointEntry.userId, userId))),
+    ),
+  );
+
 export function getUserActions(userId: string, limit = 100) {
   return selectActions({
-    where: eq(ecoAction.userId, userId),
+    where: isOwnOrEarned(userId),
     orderBy: [desc(ecoAction.createdAt)],
     limit,
   });
@@ -135,7 +158,15 @@ export async function getActionForViewer(actionId: string, viewer: { id: string;
     where: eq(ecoAction.id, actionId),
     with: {
       user: { columns: { name: true, isPublic: true } },
-      pointEntry: { columns: { points: true } },
+      drive: {
+        columns: { id: true, title: true },
+        with: {
+          participants: {
+            where: eq(driveParticipant.attended, true),
+            with: { user: { columns: { id: true, name: true } } },
+          },
+        },
+      },
       photos: { orderBy: asc(evidencePhoto.kind) },
       decisions: {
         orderBy: asc(reviewDecision.isAppeal),
@@ -146,10 +177,18 @@ export async function getActionForViewer(actionId: string, viewer: { id: string;
   });
   if (!action) return null;
 
+  const attendees = action.drive?.participants.map((participant) => participant.user) ?? [];
   const isOwner = action.userId === viewer.id;
   const isStaff = hasRole(viewer.role, "moderator");
   const hasFullAccess = isOwner || isStaff;
   if (!hasFullAccess && action.status !== "approved") return null;
+
+  // Everyone on the list of a drive gets the same points.
+  const [entry] = await db
+    .select({ points: pointEntry.points })
+    .from(pointEntry)
+    .where(eq(pointEntry.actionId, action.id))
+    .limit(1);
 
   const { latitude, longitude } = action;
   const exactPosition: Coordinates | null =
@@ -183,7 +222,14 @@ export async function getActionForViewer(actionId: string, viewer: { id: string;
     participants: action.participants,
     status: action.status,
     createdAt: action.createdAt,
-    points: action.pointEntry?.points ?? null,
+    points: entry?.points ?? null,
+    drive: action.drive && {
+      id: action.drive.id,
+      title: action.drive.title,
+      /** How many people besides the author get points. */
+      attendeeCount: attendees.length,
+      attendeeNames: hasFullAccess ? attendees.map((attendee) => attendee.name).sort() : null,
+    },
     authorName: hasFullAccess || action.user.isPublic ? action.user.name : PRIVATE_NAME,
     isOwner,
     hasFullAccess,
@@ -222,6 +268,7 @@ export async function getActionForViewer(actionId: string, viewer: { id: string;
             status: action.status,
             ownerId: action.userId,
             reviewerId: viewer.id,
+            attendeeIds: attendees.map((attendee) => attendee.id),
             rejectedById: firstDecision?.reviewerId ?? null,
             needsPhotos,
           }),
@@ -256,7 +303,7 @@ export async function getStatusCounts(userId?: string) {
   const rows = await db
     .select({ status: ecoAction.status, total: count() })
     .from(ecoAction)
-    .where(userId ? eq(ecoAction.userId, userId) : undefined)
+    .where(userId ? isOwnOrEarned(userId) : undefined)
     .groupBy(ecoAction.status);
 
   const counts: Record<ActionStatus, number> = {

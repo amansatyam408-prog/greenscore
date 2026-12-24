@@ -31,9 +31,14 @@ export default async function PublicLayout({ children }: { children: ReactNode }
       <footer className="border-t border-line">
         <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-x-8 gap-y-2 px-4 py-6 text-muted sm:px-8">
           <p>GreenScore is an independent project. It isn&apos;t run by any government body.</p>
-          <Link href="/how-it-works" className="font-medium text-ink hover:underline">
-            Rules and points
-          </Link>
+          <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2 font-medium text-ink">
+            <Link href="/how-it-works" className="hover:underline">
+              Rules and points
+            </Link>
+            <Link href="/verify" className="hover:underline">
+              Check a certificate
+            </Link>
+          </nav>
         </div>
       </footer>
     </div>

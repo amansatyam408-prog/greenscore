@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionIcon } from "@/components/action-icon";
 import { ActionRow } from "@/components/action-row";
+import { DriveRow } from "@/components/drive-row";
 import { StatusPill } from "@/components/status-pill";
 import { TierRuler } from "@/components/tier-ruler";
 import { buttonClass } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import { ACTION_STATUSES } from "@/lib/review";
 import { getTierProgress } from "@/lib/scoring";
 import { requireUser } from "@/lib/session";
 import { getStatusCounts, getUserActions } from "@/server/queries/actions";
+import { getOpenDrives } from "@/server/queries/drives";
 import { getAppealableActions } from "@/server/queries/reviews";
 import { getPointsByType, getScore } from "@/server/queries/scores";
 
@@ -19,12 +21,13 @@ export const metadata: Metadata = { title: "Dashboard" };
 
 export default async function DashboardPage() {
   const user = await requireUser();
-  const [points, counts, pointsByType, actions, appealable] = await Promise.all([
+  const [points, counts, pointsByType, actions, appealable, drives] = await Promise.all([
     getScore(user.id),
     getStatusCounts(user.id),
     getPointsByType(user.id),
     getUserActions(user.id),
     getAppealableActions(user.id),
+    getOpenDrives(user.id),
   ]);
   const recentActions = actions.slice(0, 5);
   const incomplete = actions.filter((action) => action.needsPhotos);
@@ -84,6 +87,24 @@ export default async function DashboardPage() {
         </div>
       </Panel>
 
+      {drives.length > 0 && (
+        <Panel
+          title="Your drives"
+          className="mt-5"
+          action={
+            <Link href="/drives?view=mine" className="font-semibold text-leaf hover:underline">
+              See all
+            </Link>
+          }
+        >
+          <ul className="divide-y divide-line">
+            {drives.map((drive) => (
+              <DriveRow key={drive.id} drive={drive} />
+            ))}
+          </ul>
+        </Panel>
+      )}
+
       <div className="mt-5 grid items-start gap-5 md:grid-cols-[1fr_18rem]">
         <Panel
           title="Recent actions"
@@ -96,7 +117,12 @@ export default async function DashboardPage() {
           {recentActions.length > 0 ? (
             <ul className="divide-y divide-line">
               {recentActions.map((action) => (
-                <ActionRow key={action.id} action={action} showStatus />
+                <ActionRow
+                  key={action.id}
+                  action={action}
+                  showAuthor={action.authorId !== user.id}
+                  showStatus
+                />
               ))}
             </ul>
           ) : (

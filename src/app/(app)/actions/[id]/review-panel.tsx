@@ -54,6 +54,7 @@ export function ReviewPanel({ action }: { action: ActionDetails }) {
           actionId={action.id}
           photoIds={action.photos.map((photo) => photo.id)}
           points={calculatePoints(action).total}
+          attendeeCount={action.drive?.attendeeCount ?? 0}
           isAppeal={isAppeal}
         />
       )}

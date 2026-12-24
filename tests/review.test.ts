@@ -6,6 +6,7 @@ const pending = {
   status: "pending",
   ownerId: "citizen",
   reviewerId: "moderator",
+  attendeeIds: [] as string[],
   rejectedById: null,
   needsPhotos: false,
 } as const;
@@ -17,6 +18,11 @@ describe("getDecisionBlock", () => {
 
   it("stops people from deciding on their own action", () => {
     expect(getDecisionBlock({ ...pending, ownerId: "moderator" })).toBe("own_action");
+  });
+
+  it("stops people from deciding on a drive that would give them points", () => {
+    expect(getDecisionBlock({ ...pending, attendeeIds: ["other", "moderator"] })).toBe("took_part");
+    expect(getDecisionBlock({ ...pending, attendeeIds: ["other"] })).toBeNull();
   });
 
   it("needs photos first", () => {

@@ -5,7 +5,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db, type Transaction } from "@/db";
-import { appeal, ecoAction, evidencePhoto, pointEntry, reviewDecision } from "@/db/schema";
+import {
+  appeal,
+  driveParticipant,
+  ecoAction,
+  evidencePhoto,
+  pointEntry,
+  reviewDecision,
+} from "@/db/schema";
 import { hasRequiredPhotos } from "@/lib/evidence";
 import {
   APPEAL_WINDOW_DAYS,
@@ -17,17 +24,8 @@ import { calculatePoints } from "@/lib/scoring";
 import { requireRole, requireUser } from "@/lib/session";
 import { appealSchema, decisionSchema } from "@/lib/validation";
 import { runPhotoChecks } from "@/server/checks/run";
+import { describeIssues, fail } from "./form-errors";
 import type { FormState } from "./form-state";
-
-const fail = (message: string): FormState => ({ status: "error", message });
-
-function describeIssues(error: z.ZodError): FormState {
-  return {
-    status: "error",
-    message: "Check the highlighted fields.",
-    fieldErrors: z.flattenError(error).fieldErrors,
-  };
-}
 
 /** Locks the action, so two people can't decide on it or change it at the same time. */
 async function lockAction(tx: Transaction, actionId: string) {
@@ -61,10 +59,21 @@ export async function decideAction(_state: FormState, formData: FormData): Promi
       .from(evidencePhoto)
       .where(eq(evidencePhoto.actionId, action.id));
 
+    const attendees = action.driveId
+      ? await tx
+          .select({ id: driveParticipant.userId })
+          .from(driveParticipant)
+          .where(
+            and(eq(driveParticipant.driveId, action.driveId), eq(driveParticipant.attended, true)),
+          )
+      : [];
+    const attendeeIds = attendees.map((attendee) => attendee.id);
+
     const block = getDecisionBlock({
       status: action.status,
       ownerId: action.userId,
       reviewerId: reviewer.id,
+      attendeeIds,
       rejectedById: action.firstDecision?.reviewerId ?? null,
       needsPhotos: !hasRequiredPhotos(
         action.type,
@@ -91,11 +100,14 @@ export async function decideAction(_state: FormState, formData: FormData): Promi
     await tx.update(ecoAction).set({ status: decision.outcome }).where(eq(ecoAction.id, action.id));
 
     if (decision.outcome === "approved") {
-      await tx.insert(pointEntry).values({
-        userId: action.userId,
-        actionId: action.id,
-        points: calculatePoints(action).total,
-      });
+      const points = calculatePoints(action).total;
+      await tx.insert(pointEntry).values(
+        [action.userId, ...attendeeIds].map((userId) => ({
+          userId,
+          actionId: action.id,
+          points,
+        })),
+      );
     }
     return null;
   });

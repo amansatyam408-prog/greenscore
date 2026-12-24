@@ -2,7 +2,14 @@ import "server-only";
 import { and, asc, count, desc, eq, exists, gte, inArray, isNull, not, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { appeal, ecoAction, evidencePhoto, reviewDecision, user } from "@/db/schema";
+import {
+  appeal,
+  driveParticipant,
+  ecoAction,
+  evidencePhoto,
+  reviewDecision,
+  user,
+} from "@/db/schema";
 import { ACTION_TYPES } from "@/lib/action-types";
 import { getRequiredPhotos } from "@/lib/evidence";
 import { APPEAL_WINDOW_DAYS, getAppealDeadline } from "@/lib/review";
@@ -25,7 +32,21 @@ export type QueueView = "new" | "appeals";
 
 /** What this reviewer can decide, oldest first so nobody waits longer than those behind them. */
 export async function getReviewQueue(view: QueueView, reviewerId: string, limit = 100) {
-  const isOwn = eq(ecoAction.userId, reviewerId);
+  const isOwn = or(
+    eq(ecoAction.userId, reviewerId),
+    exists(
+      db
+        .select({ id: driveParticipant.userId })
+        .from(driveParticipant)
+        .where(
+          and(
+            eq(driveParticipant.driveId, ecoAction.driveId),
+            eq(driveParticipant.userId, reviewerId),
+            eq(driveParticipant.attended, true),
+          ),
+        ),
+    ),
+  )!;
   const rejectedByReviewer = exists(
     db
       .select({ id: reviewDecision.id })

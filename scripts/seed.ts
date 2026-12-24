@@ -1,10 +1,11 @@
 import "./load-env";
 import { randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
+import { eq } from "drizzle-orm";
 import { closeDatabase, db } from "../src/db";
 import * as schema from "../src/db/schema";
 import type { ActionType } from "../src/lib/action-types";
-import { addDays, todayInIndia } from "../src/lib/dates";
+import { addDays, parseIndiaDateTime, todayInIndia } from "../src/lib/dates";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from "../src/lib/demo-accounts";
 import { getRequiredPhotos } from "../src/lib/evidence";
 import type { ActionStatus } from "../src/lib/review";
@@ -236,6 +237,51 @@ const actions: SeedAction[] = [
   ],
 ];
 
+const drives: (Pick<
+  typeof schema.drive.$inferInsert,
+  "type" | "title" | "description" | "locationName" | "city" | "latitude" | "longitude" | "capacity"
+> & { organiser: string; joined: string[]; startsIn: number })[] = [
+  {
+    organiser: "citizen@greenscore.test",
+    joined: ["ravi@greenscore.test", "vikram@greenscore.test", "moderator@greenscore.test"],
+    startsIn: -2,
+    type: "community_cleanup",
+    title: "Kali Ghat morning cleanup",
+    description: "We clear the steps and the path to the road. Gloves and sacks are there.",
+    locationName: "Kali Ghat",
+    city: "Patna",
+    latitude: 25.6215,
+    longitude: 85.1689,
+  },
+  {
+    organiser: "ravi@greenscore.test",
+    joined: ["citizen@greenscore.test"],
+    startsIn: 4,
+    type: "tree_planting",
+    title: "Plant along the Digha canal",
+    description:
+      "Twenty saplings are ready. Bring water and a hat.\nMeet at the blue gate, I'll be in a green cap.",
+    locationName: "Digha canal road, blue gate",
+    city: "Patna",
+    latitude: 25.6441,
+    longitude: 85.0987,
+    capacity: 20,
+  },
+  {
+    organiser: "meera@greenscore.test",
+    joined: ["sana@greenscore.test"],
+    startsIn: 9,
+    type: "waste_segregation",
+    title: "Sort waste with Vijay Nagar",
+    description: "We go door to door and help each home set up two bins.",
+    locationName: "Vijay Nagar square",
+    city: "Indore",
+    latitude: 22.7533,
+    longitude: 75.8937,
+    capacity: 1,
+  },
+];
+
 try {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
   const today = todayInIndia();
@@ -246,6 +292,8 @@ try {
 
   await db.transaction(async (tx) => {
     await tx.delete(schema.auditLog);
+    await tx.update(schema.reward).set({ isHidden: false });
+    await tx.delete(schema.reward).where(eq(schema.reward.isSample, false));
     await tx.delete(schema.user);
 
     const userIds = new Map<string, string>();
@@ -335,14 +383,37 @@ try {
           userId,
           actionId: action!.id,
           points: calculatePoints({ type, participants }).total,
+          // Reviewed the next day. Without this, everything would count for this month.
+          createdAt: new Date(`${addDays(occurredOn, 1)}T03:30:00Z`),
         });
+      }
+    }
+
+    for (const { organiser, joined, startsIn, title, ...details } of drives) {
+      const date = addDays(today, startsIn);
+      const [drive] = await tx
+        .insert(schema.drive)
+        .values({
+          ...details,
+          title,
+          organiserId: userIds.get(organiser)!,
+          startsAt: parseIndiaDateTime(date, "07:00"),
+          endsAt: parseIndiaDateTime(date, "09:00"),
+        })
+        .returning({ id: schema.drive.id });
+      for (const email of joined) {
+        await tx
+          .insert(schema.driveParticipant)
+          .values({ driveId: drive!.id, userId: userIds.get(email)! });
       }
     }
   });
 
   await deletePhotoFiles(oldPhotos.map((photo) => photo.storageKey));
   for (const actionId of await getUncheckedActionIds()) await runPhotoChecks(actionId);
-  console.log(`Seeded ${people.length} people and ${actions.length} actions.`);
+  console.log(
+    `Seeded ${people.length} people, ${actions.length} actions and ${drives.length} drives.`,
+  );
 } finally {
   await closeDatabase();
 }

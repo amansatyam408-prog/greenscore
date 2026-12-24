@@ -47,11 +47,13 @@ export function canAppeal(
   );
 }
 
-export type DecisionBlock = "already_decided" | "own_action" | "needs_photos" | "same_reviewer";
+export type DecisionBlock =
+  "already_decided" | "own_action" | "took_part" | "needs_photos" | "same_reviewer";
 
 export const DECISION_BLOCK_MESSAGES: Record<DecisionBlock, string> = {
   already_decided: "This action has already been decided.",
   own_action: "This is your own action, so another moderator has to review it.",
+  took_part: "You get points for this drive too, so another moderator has to review it.",
   needs_photos: "The citizen still has to add photos before this can be reviewed.",
   same_reviewer: "You rejected this action, so someone else has to decide the appeal.",
 };
@@ -61,11 +63,14 @@ export function getDecisionBlock(input: {
   status: ActionStatus;
   ownerId: string;
   reviewerId: string;
+  /** People other than the author who get points if this is approved. */
+  attendeeIds: string[];
   rejectedById: string | null;
   needsPhotos: boolean;
 }): DecisionBlock | null {
   if (input.status !== "pending" && input.status !== "appealed") return "already_decided";
   if (input.ownerId === input.reviewerId) return "own_action";
+  if (input.attendeeIds.includes(input.reviewerId)) return "took_part";
   if (input.needsPhotos) return "needs_photos";
   if (input.status === "appealed" && input.rejectedById === input.reviewerId) {
     return "same_reviewer";

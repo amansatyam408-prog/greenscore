@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { TierBadge } from "@/components/tier-badge";
 import { ACTION_TYPE_DETAILS, ACTION_TYPES } from "@/lib/action-types";
+import { MAX_ACTION_AGE_DAYS } from "@/lib/drives";
 import { APPEAL_WINDOW_DAYS } from "@/lib/review";
 import { calculatePoints, TIERS } from "@/lib/scoring";
-import { MAX_ACTION_AGE_DAYS } from "@/lib/validation";
 
 export const metadata: Metadata = { title: "How it works" };
 
@@ -35,6 +36,10 @@ const rules = [
   {
     title: "Nobody reviews their own work",
     text: "That includes moderators and admins. Every decision is recorded with who made it.",
+  },
+  {
+    title: "A drive is logged once",
+    text: "The organiser adds the photos and marks who came. A moderator sees that list, and everyone on it gets the same points.",
   },
   {
     title: "Every point can be traced",
@@ -114,6 +119,17 @@ export default function HowItWorksPage() {
           </li>
         ))}
       </ul>
+
+      <h2 className="mt-14 text-3xl heading">Certificates and rewards</h2>
+      <p className="mt-2 max-w-[58ch] text-muted">
+        You can make a certificate for every approved action and for each tier you reach. Its QR
+        code opens a page where anyone can{" "}
+        <Link href="/verify" className="font-semibold text-leaf underline">
+          check that it&apos;s real
+        </Link>
+        . Tiers also unlock rewards. Claiming one doesn&apos;t use up points. Until a partner agrees
+        to give something, the rewards are samples and marked that way.
+      </p>
     </div>
   );
 }

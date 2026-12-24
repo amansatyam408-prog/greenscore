@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { ACTION_TYPES } from "./action-types";
-import { addDays, todayInIndia } from "./dates";
+import { addDays, parseIndiaDateTime, todayInIndia } from "./dates";
+import { MAX_ACTION_AGE_DAYS, MAX_CAPACITY, MAX_DAYS_AHEAD } from "./drives";
 import { LOCATION_SOURCES } from "./evidence";
 import { DECISION_OUTCOMES, REJECTION_REASONS } from "./review";
+import { TIER_IDS } from "./scoring";
 
-export const MAX_ACTION_AGE_DAYS = 30;
 export const MAX_PARTICIPANTS = 500;
 
 /** Empty form fields arrive as "", which `Number` would turn into 0. */
@@ -14,13 +15,7 @@ const optionalCoordinate = (limit: number) =>
 
 const PIN_REQUIRED = "Mark the place on the map";
 
-export const createActionSchema = z.object({
-  type: z.enum(ACTION_TYPES, "Choose what you did"),
-  description: z
-    .string()
-    .trim()
-    .min(20, "Write at least 20 characters so a moderator can understand it")
-    .max(500, "Keep it under 500 characters"),
+const placeFields = {
   locationName: z
     .string()
     .trim()
@@ -34,6 +29,16 @@ export const createActionSchema = z.object({
     emptyToUndefined,
     z.coerce.number(PIN_REQUIRED).min(-180, PIN_REQUIRED).max(180, PIN_REQUIRED),
   ),
+};
+
+export const createActionSchema = z.object({
+  type: z.enum(ACTION_TYPES, "Choose what you did"),
+  description: z
+    .string()
+    .trim()
+    .min(20, "Write at least 20 characters so a moderator can understand it")
+    .max(500, "Keep it under 500 characters"),
+  ...placeFields,
   locationSource: z.enum(LOCATION_SOURCES).catch("map"),
   locationAccuracy: z.preprocess(
     emptyToUndefined,
@@ -98,4 +103,86 @@ export const updateProfileSchema = z.object({
   name: z.string().trim().min(2, "Enter your name").max(60, "Keep it under 60 characters"),
   city: z.string().trim().max(60, "Keep it under 60 characters"),
   isPublic: z.preprocess((value) => value === "on", z.boolean()),
+});
+
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose a time");
+const optionalLimit = (max: number) =>
+  z.preprocess(
+    emptyToUndefined,
+    z.coerce
+      .number("Enter a number")
+      .int("Enter a whole number")
+      .min(1, "Enter at least 1, or leave it empty")
+      .max(max, `At most ${max}`)
+      .nullable()
+      .default(null),
+  );
+
+export const createDriveSchema = z
+  .object({
+    type: z.enum(ACTION_TYPES, "Choose the kind of work"),
+    title: z
+      .string()
+      .trim()
+      .min(5, "Write at least 5 characters")
+      .max(80, "Keep it under 80 characters"),
+    description: z
+      .string()
+      .trim()
+      .min(20, "Write at least 20 characters, so people know what to expect")
+      .max(1000, "Keep it under 1,000 characters"),
+    ...placeFields,
+    city: z.string().trim().min(2, "Enter the city").max(60, "Keep it under 60 characters"),
+    date: z.iso
+      .date("Choose a date")
+      .refine(
+        (date) => date <= addDays(todayInIndia(), MAX_DAYS_AHEAD),
+        `Choose a date in the next ${MAX_DAYS_AHEAD} days`,
+      ),
+    startTime: time,
+    endTime: time,
+    capacity: optionalLimit(MAX_CAPACITY),
+  })
+  .transform(({ date, startTime, endTime, ...drive }) => ({
+    ...drive,
+    startsAt: parseIndiaDateTime(date, startTime),
+    endsAt: parseIndiaDateTime(date, endTime),
+  }))
+  .superRefine(({ startsAt, endsAt }, context) => {
+    if (startsAt <= new Date()) {
+      context.addIssue({
+        code: "custom",
+        path: ["startTime"],
+        message: "Choose a time that hasn't passed",
+      });
+    }
+    if (endsAt <= startsAt) {
+      context.addIssue({
+        code: "custom",
+        path: ["endTime"],
+        message: "The end has to be after the start",
+      });
+    }
+  });
+
+export const cancelDriveSchema = z.object({
+  driveId: z.uuid(),
+  reason: z
+    .string()
+    .trim()
+    .min(10, "Write at least 10 characters, so people know why")
+    .max(300, "Keep it under 300 characters"),
+});
+
+export const createRewardSchema = z.object({
+  title: z.string().trim().min(3, "Enter a title").max(80, "Keep it under 80 characters"),
+  partner: z.string().trim().min(2, "Enter who gives it").max(80, "Keep it under 80 characters"),
+  description: z
+    .string()
+    .trim()
+    .min(10, "Explain in at least 10 characters what people get and how")
+    .max(300, "Keep it under 300 characters"),
+  tier: z.enum(TIER_IDS, "Choose a tier"),
+  stock: optionalLimit(100_000),
+  isSample: z.preprocess((value) => value === "on", z.boolean()),
 });

@@ -52,3 +52,5 @@ export async function getRecentAuditEntries(limit = 10) {
     .orderBy(desc(auditLog.createdAt))
     .limit(limit);
 }
+
+export type AuditEntry = Awaited<ReturnType<typeof getRecentAuditEntries>>[number];

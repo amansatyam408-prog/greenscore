@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { ActionMap } from "@/components/map/action-map";
@@ -127,6 +128,27 @@ export default async function ActionPage({ params, searchParams }: PageProps<"/a
             <p className="max-w-[65ch] p-5 break-words">{action.description}</p>
           </Panel>
 
+          {action.drive?.attendeeNames && (
+            <Panel title={`Who came (${action.drive.attendeeCount})`}>
+              <p className="border-b border-line px-5 py-3.5 text-muted">
+                {action.status === "approved"
+                  ? "These people got the same points as the organiser."
+                  : "The organiser marked these people as present. They get the same points if this is approved."}
+              </p>
+              {action.drive.attendeeCount > 0 ? (
+                <ul className="divide-y divide-line px-5">
+                  {action.drive.attendeeNames.map((name, index) => (
+                    <li key={index} className="py-3 break-words">
+                      {name}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="p-5">Nobody besides the organiser.</p>
+              )}
+            </Panel>
+          )}
+
           <ReviewPanel action={action} />
         </div>
 
@@ -159,6 +181,18 @@ export default async function ActionPage({ params, searchParams }: PageProps<"/a
           <Panel title="Details">
             <dl className="divide-y divide-line px-5">
               {[
+                ...(action.drive
+                  ? [
+                      {
+                        label: "Drive",
+                        value: (
+                          <Link href={`/drives/${action.drive.id}`} className="text-leaf underline">
+                            {action.drive.title}
+                          </Link>
+                        ),
+                      },
+                    ]
+                  : []),
                 { label: "Logged by", value: action.authorName },
                 { label: "People involved", value: action.participants },
                 { label: "Logged on", value: formatDate(action.createdAt) },

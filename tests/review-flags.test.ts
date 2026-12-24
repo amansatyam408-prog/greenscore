@@ -24,6 +24,7 @@ const evidence: ReviewEvidence = {
   photos: [before, after],
   pair: { placeMatch: 0.9, isSamePhoto: false },
   copies: [],
+  sameDay: [],
 };
 const messages = (changes: Partial<ReviewEvidence>) =>
   getReviewFlags({ ...evidence, ...changes }).map((flag) => flag.message);
@@ -106,6 +107,11 @@ describe("getRisk", () => {
       isEarlier: false,
     }));
     expect(riskOf({ copies })).toEqual({ score: 15, level: "medium" });
+  });
+
+  it("raises the risk when a drive's list would pay someone twice", () => {
+    const sameDay = [{ actionId: "other", isAuthor: false }];
+    expect(riskOf({ sameDay }).level).toBe("medium");
   });
 
   it("needs several weak signs to be high, and stops at 100", () => {

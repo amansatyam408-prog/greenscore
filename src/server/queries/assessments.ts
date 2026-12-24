@@ -2,7 +2,13 @@ import "server-only";
 import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { ecoAction, evidencePhoto, photoCheck, photoPairCheck } from "@/db/schema";
+import {
+  driveParticipant,
+  ecoAction,
+  evidencePhoto,
+  photoCheck,
+  photoPairCheck,
+} from "@/db/schema";
 import type { Coordinates } from "@/lib/geo";
 import {
   MAX_APPEARANCE_DIFFERENCE,
@@ -57,11 +63,46 @@ function findCopies(actionIds: string[]) {
     );
 }
 
+/** Actions of the same kind and day where a drive's list would pay someone a second time. */
+function findSameDayActions(actionIds: string[]) {
+  const other = alias(ecoAction, "other");
+  const isAuthorOnOtherList = and(
+    eq(driveParticipant.driveId, other.driveId),
+    eq(driveParticipant.userId, ecoAction.userId),
+  );
+  const isOtherAuthorOnList = and(
+    eq(driveParticipant.driveId, ecoAction.driveId),
+    eq(driveParticipant.userId, other.userId),
+  );
+
+  return db
+    .selectDistinct({
+      actionId: ecoAction.id,
+      otherActionId: other.id,
+      isAuthor: sql<boolean>`${driveParticipant.userId} = ${ecoAction.userId}`,
+    })
+    .from(ecoAction)
+    .innerJoin(
+      other,
+      and(
+        ne(other.id, ecoAction.id),
+        eq(other.type, ecoAction.type),
+        eq(other.occurredOn, ecoAction.occurredOn),
+        ne(other.status, "rejected"),
+      ),
+    )
+    .innerJoin(
+      driveParticipant,
+      and(eq(driveParticipant.attended, true), or(isAuthorOnOtherList, isOtherAuthorOnList)),
+    )
+    .where(inArray(ecoAction.id, actionIds));
+}
+
 /** Everything that a moderator should know before deciding, for each of these actions. */
 export async function getAssessments(actionIds: string[]): Promise<Map<string, Assessment>> {
   if (actionIds.length === 0) return new Map();
 
-  const [actions, photos, pairs, copies] = await Promise.all([
+  const [actions, photos, pairs, copies, sameDay] = await Promise.all([
     db
       .select({
         id: ecoAction.id,
@@ -104,6 +145,7 @@ export async function getAssessments(actionIds: string[]): Promise<Map<string, A
         ),
       ),
     findCopies(actionIds),
+    findSameDayActions(actionIds),
   ]);
 
   return new Map(
@@ -123,6 +165,9 @@ export async function getAssessments(actionIds: string[]): Promise<Map<string, A
             actionId: otherActionId,
             isEarlier,
           })),
+        sameDay: sameDay
+          .filter((match) => match.actionId === action.id)
+          .map(({ otherActionId, isAuthor }) => ({ actionId: otherActionId, isAuthor })),
       });
       const isChecked =
         ownPhotos.every((photo) => photo.typeScores !== null) &&

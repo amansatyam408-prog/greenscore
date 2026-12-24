@@ -15,6 +15,7 @@ const WEIGHTS = {
   copiedFromEarlier: 50,
   copiedLater: 15,
   beforeIsAfter: 30,
+  countedTwice: 25,
   wrongDate: 20,
   wrongPosition: 20,
   wrongOrder: 20,
@@ -37,6 +38,11 @@ export type ReviewEvidence = {
   }[];
   pair: { placeMatch: number; isSamePhoto: boolean } | null;
   copies: { kind: PhotoKind; actionId: string; isEarlier: boolean }[];
+  /**
+   * The same kind of action on the same day that would pay one person twice, because a drive's
+   * list already includes them. `isAuthor` is true when that person wrote this action.
+   */
+  sameDay: { actionId: string; isAuthor: boolean }[];
 };
 
 function getMetadataFlags({ occurredOn, position: pin, photos }: ReviewEvidence): ReviewFlag[] {
@@ -125,14 +131,26 @@ function getContentFlags({ type, photos, pair, copies }: ReviewEvidence): Review
   return flags;
 }
 
+function getSameDayFlags({ sameDay }: ReviewEvidence): ReviewFlag[] {
+  return sameDay.map(({ actionId, isAuthor }) => ({
+    message: isAuthor
+      ? "The author is also on the list of a drive with this kind of work that day."
+      : "Someone on this drive's list also logged this kind of work themselves that day.",
+    weight: WEIGHTS.countedTwice,
+    relatedActionId: actionId,
+  }));
+}
+
 /**
  * Reasons for a moderator to look closer, most serious first. Metadata and the model can both be
  * wrong about honest work, so a flag never rejects anything and citizens don't see it.
  */
 export function getReviewFlags(evidence: ReviewEvidence): ReviewFlag[] {
-  return [...getContentFlags(evidence), ...getMetadataFlags(evidence)].sort(
-    (a, b) => b.weight - a.weight,
-  );
+  return [
+    ...getContentFlags(evidence),
+    ...getSameDayFlags(evidence),
+    ...getMetadataFlags(evidence),
+  ].sort((a, b) => b.weight - a.weight);
 }
 
 export type Risk = { score: number; level: "low" | "medium" | "high" };

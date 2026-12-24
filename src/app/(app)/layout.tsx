@@ -13,8 +13,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const role = user.role as Role;
 
   return (
-    <div className="lg:grid lg:grid-cols-[15rem_1fr]">
-      <aside className="sticky top-0 hidden h-dvh flex-col bg-leaf-deep p-4 lg:flex">
+    <div className="lg:grid lg:grid-cols-[15rem_1fr] print:block">
+      <aside className="sticky top-0 hidden h-dvh flex-col bg-leaf-deep p-4 lg:flex print:hidden">
         <div className="px-2 py-3">
           <Brand />
         </div>
@@ -30,12 +30,12 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <header className="flex min-h-15 items-center justify-between bg-leaf-deep px-4 lg:hidden">
+      <header className="flex min-h-15 items-center justify-between bg-leaf-deep px-4 lg:hidden print:hidden">
         <Brand />
         <StaffLinks role={role} />
       </header>
 
-      <main className="mx-auto w-full max-w-5xl px-4 pt-6 pb-28 sm:px-8 lg:pt-10 lg:pb-12">
+      <main className="mx-auto w-full max-w-5xl px-4 pt-6 pb-28 sm:px-8 lg:pt-10 lg:pb-12 print:max-w-none print:p-0">
         {children}
       </main>
       <MobileNav />

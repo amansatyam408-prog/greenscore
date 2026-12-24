@@ -27,7 +27,7 @@ export default async function ModerationPage({ searchParams }: PageProps<"/moder
         <div className="mb-5">
           <FormMessage tone="success">
             {decided === "approved"
-              ? "Action approved. The citizen has their points."
+              ? "Action approved. The points have been added."
               : "Action rejected. The citizen can see your reason."}
           </FormMessage>
         </div>
@@ -78,7 +78,7 @@ export default async function ModerationPage({ searchParams }: PageProps<"/moder
         {queue.heldBackCount > 0 && (
           <p>
             {queue.heldBackCount} more {plural(queue.heldBackCount)} waiting for another moderator,
-            because {view === "new" ? "you logged" : "you logged or rejected"}{" "}
+            because you {view === "new" ? "logged or took part in" : "logged, joined or rejected"}{" "}
             {queue.heldBackCount === 1 ? "it" : "them"}.
           </p>
         )}

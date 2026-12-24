@@ -16,6 +16,9 @@ export function calculatePoints(input: {
   return { base, groupBonus, total: base + groupBonus };
 }
 
+export const TIER_IDS = ["silver", "gold", "diamond"] as const;
+export type TierId = (typeof TIER_IDS)[number];
+
 export const TIERS = [
   { id: "silver", name: "Silver", minPoints: 0 },
   { id: "gold", name: "Gold", minPoints: 500 },
@@ -23,7 +26,8 @@ export const TIERS = [
 ] as const;
 
 export type Tier = (typeof TIERS)[number];
-export type TierId = Tier["id"];
+
+export const getTier = (id: TierId): Tier => TIERS.find((tier) => tier.id === id)!;
 
 export function getTierProgress(points: number) {
   const index = TIERS.findLastIndex((tier) => points >= tier.minPoints);

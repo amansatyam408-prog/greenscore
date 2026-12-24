@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { auth } from "./auth";
+import { PATH_HEADER, safeRedirectPath } from "./redirect";
 import { hasRole, type Role } from "./roles";
 
 export const getCurrentUser = cache(async () => {
@@ -13,7 +14,10 @@ export const getCurrentUser = cache(async () => {
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 
 export async function requireUser(): Promise<CurrentUser> {
-  return (await getCurrentUser()) ?? redirect("/login");
+  const user = await getCurrentUser();
+  if (user) return user;
+  const path = safeRedirectPath((await headers()).get(PATH_HEADER) ?? undefined);
+  redirect(`/login?next=${encodeURIComponent(path)}`);
 }
 
 /** Responds with 404 instead of 403, so staff pages aren't revealed to other users. */

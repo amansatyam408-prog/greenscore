@@ -41,6 +41,7 @@ export function LocationPicker({
 }) {
   const { containerRef, instance } = useLeafletMap();
   const markerRef = useRef<Marker | null>(null);
+  const initialPin = useRef(pin);
   const [isLocating, setIsLocating] = useState(false);
   const [locationError, setLocationError] = useState<string>();
 
@@ -86,7 +87,7 @@ export function LocationPicker({
       markerRef.current = marker.addTo(map);
     }
     // Someone who tapped the map is already looking at the right place.
-    if (pin.source !== "map") map.setView(position, CLOSE_ZOOM);
+    if (pin.source !== "map" || pin === initialPin.current) map.setView(position, CLOSE_ZOOM);
   }, [instance, pin]);
 
   function locate() {

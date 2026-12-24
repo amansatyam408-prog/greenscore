@@ -18,7 +18,7 @@ export default async function MyActionsPage({ searchParams }: PageProps<"/action
     <>
       <PageHeader
         title="My actions"
-        description="You can withdraw an action while it's still pending."
+        description="Your work, and drives you took part in. You can withdraw an action while it's pending."
         action={
           <Link href="/actions/new" className={buttonClass()}>
             Log an action
@@ -34,7 +34,12 @@ export default async function MyActionsPage({ searchParams }: PageProps<"/action
         {actions.length > 0 ? (
           <ul className="divide-y divide-line">
             {actions.map((action) => (
-              <ActionRow key={action.id} action={action} showStatus>
+              <ActionRow
+                key={action.id}
+                action={action}
+                showAuthor={action.authorId !== user.id}
+                showStatus
+              >
                 {action.status === "pending" && <WithdrawButton actionId={action.id} />}
               </ActionRow>
             ))}

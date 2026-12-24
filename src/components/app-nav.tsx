@@ -1,39 +1,17 @@
 "use client";
 
-import {
-  ClipboardCheck,
-  LayoutDashboard,
-  ListChecks,
-  Newspaper,
-  Plus,
-  Settings2,
-  Trophy,
-  UserRound,
-  type LucideIcon,
-} from "lucide-react";
-import type { Route } from "next";
+import { Ellipsis } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { hasRole, type Role } from "@/lib/roles";
-
-type NavItem = { href: Route; label: string; icon: LucideIcon; role?: Role };
-
-const items: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/actions", label: "My actions", icon: ListChecks },
-  { href: "/feed", label: "Feed", icon: Newspaper },
-  { href: "/leaderboard", label: "Leaderboard", icon: Trophy },
-  { href: "/profile", label: "Profile", icon: UserRound },
-  { href: "/moderation", label: "Review queue", icon: ClipboardCheck, role: "moderator" },
-  { href: "/admin", label: "Admin", icon: Settings2, role: "admin" },
-];
+import { mobileItems, moreItems, navItems, type NavItem } from "./nav-items";
 
 export function SideNav({ role }: { role: Role }) {
   const pathname = usePathname();
 
   return (
     <nav aria-label="Main" className="flex flex-col gap-1">
-      {items
+      {navItems
         .filter((item) => !item.role || hasRole(role, item.role))
         .map(({ href, label, icon: Icon }) => (
           <Link
@@ -50,27 +28,23 @@ export function SideNav({ role }: { role: Role }) {
   );
 }
 
-const mobileItems: NavItem[] = [
-  { href: "/dashboard", label: "Home", icon: LayoutDashboard },
-  { href: "/feed", label: "Feed", icon: Newspaper },
-  { href: "/actions/new", label: "Log", icon: Plus },
-  { href: "/leaderboard", label: "Ranks", icon: Trophy },
-  { href: "/profile", label: "Profile", icon: UserRound },
-];
+const moreItem: NavItem = { href: "/more", label: "More", icon: Ellipsis };
 
 export function MobileNav() {
   const pathname = usePathname();
+  // Pages without their own tab belong to "More".
+  const currentHref = moreItems.some((item) => item.href === pathname) ? moreItem.href : pathname;
 
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
     >
-      {mobileItems.map(({ href, label, icon: Icon }) => (
+      {[...mobileItems, moreItem].map(({ href, label, icon: Icon }) => (
         <Link
           key={href}
           href={href}
-          aria-current={pathname === href ? "page" : undefined}
+          aria-current={currentHref === href ? "page" : undefined}
           className="flex min-h-15 flex-col items-center justify-center gap-0.5 text-sm text-muted aria-[current=page]:font-bold aria-[current=page]:text-leaf"
         >
           <Icon className="size-5" aria-hidden="true" />
@@ -83,7 +57,7 @@ export function MobileNav() {
 
 export function StaffLinks({ role }: { role: Role }) {
   const pathname = usePathname();
-  const staffItems = items.filter((item) => item.role && hasRole(role, item.role));
+  const staffItems = navItems.filter((item) => item.role && hasRole(role, item.role));
   if (staffItems.length === 0) return null;
 
   return (

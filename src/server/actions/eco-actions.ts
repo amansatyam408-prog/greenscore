@@ -1,12 +1,12 @@
 "use server";
 
-import { and, count, eq, gte } from "drizzle-orm";
+import { and, count, eq, gte, inArray, isNull, type SQL } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { db, type Transaction } from "@/db";
-import { ecoAction, evidencePhoto } from "@/db/schema";
+import { drive, driveParticipant, ecoAction, evidencePhoto } from "@/db/schema";
 import { requireUser } from "@/lib/session";
 import { createActionSchema } from "@/lib/validation";
 import { runPhotoChecks } from "@/server/checks/run";
@@ -17,37 +17,75 @@ import {
   SamePhotoError,
   withStoredPhotos,
 } from "@/server/evidence/upload";
+import { getDriveToLog } from "@/server/queries/drives";
+import { describeIssues, fail, failFields } from "./form-errors";
 import type { FormState } from "./form-state";
 
 const DAILY_LIMIT = 10;
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
-const CHECK_FIELDS = "Check the highlighted fields.";
-const SAME_PHOTO: FormState = {
-  status: "error",
-  message: CHECK_FIELDS,
-  fieldErrors: { after: ["This is the same photo as the one before. Choose a different one."] },
-};
+const SAME_PHOTO = failFields({
+  after: ["This is the same photo as the one before. Choose a different one."],
+});
+
+const DRIVE_CLOSED = fail(
+  "This drive was already logged or cancelled. Open it to see what changed.",
+);
+
+class DriveClosedError extends Error {}
 
 /** Failures the user can do something about. Anything else is a bug and reaches the error page. */
 function describePhotoFailure(error: unknown): FormState {
   if (error instanceof SamePhotoError) return SAME_PHOTO;
+  if (error instanceof DriveClosedError) return DRIVE_CLOSED;
   if (error instanceof StorageError) {
     console.error("Could not store photos", error);
-    return { status: "error", message: "Your photos couldn't be uploaded. Try again in a minute." };
+    return fail("Your photos couldn't be uploaded. Try again in a minute.");
   }
   throw error;
 }
 
+/** Saves who came. The lock stops the drive from being cancelled or logged twice meanwhile. */
+async function recordAttendance(tx: Transaction, driveId: string, attendeeIds: string[]) {
+  await tx.select({ id: drive.id }).from(drive).where(eq(drive.id, driveId)).for("update");
+  const [open] = await tx
+    .select({ id: drive.id })
+    .from(drive)
+    .leftJoin(ecoAction, eq(ecoAction.driveId, drive.id))
+    .where(and(eq(drive.id, driveId), isNull(drive.cancelledAt), isNull(ecoAction.id)));
+  if (!open) throw new DriveClosedError();
+
+  await tx
+    .update(driveParticipant)
+    .set({ attended: inArray(driveParticipant.userId, attendeeIds) as SQL<boolean> })
+    .where(eq(driveParticipant.driveId, driveId));
+}
+
 export async function createAction(_state: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  const parsed = createActionSchema.safeParse(Object.fromEntries(formData));
+
+  const driveId = formData.get("driveId");
+  const loggedDrive = driveId ? await getDriveToLog(String(driveId), user.id) : null;
+  if (driveId && !loggedDrive) return DRIVE_CLOSED;
+
+  const parsed = createActionSchema.safeParse({
+    ...Object.fromEntries(formData),
+    ...(loggedDrive && { type: loggedDrive.type, occurredOn: loggedDrive.date }),
+  });
 
   if (!parsed.success) {
-    return {
-      status: "error",
-      message: CHECK_FIELDS,
-      fieldErrors: z.flattenError(parsed.error).fieldErrors,
-    };
+    return describeIssues(parsed.error);
+  }
+
+  const ticked = new Set(formData.getAll("attendee"));
+  const attendeeIds = (loggedDrive?.participants ?? [])
+    .map((participant) => participant.id)
+    .filter((id) => ticked.has(id));
+  if (parsed.data.participants < attendeeIds.length + 1) {
+    return failFields({
+      participants: [
+        `You ticked ${attendeeIds.length}, so with you it's at least ${attendeeIds.length + 1}`,
+      ],
+    });
   }
 
   const [recent] = await db
@@ -61,24 +99,22 @@ export async function createAction(_state: FormState, formData: FormData): Promi
     );
 
   if ((recent?.total ?? 0) >= DAILY_LIMIT) {
-    return {
-      status: "error",
-      message: `You can log ${DAILY_LIMIT} actions in 24 hours. Try again later.`,
-    };
+    return fail(`You can log ${DAILY_LIMIT} actions in 24 hours. Try again later.`);
   }
 
   const prepared = await preparePhotos(formData);
   if (!prepared.ok) {
-    return { status: "error", message: CHECK_FIELDS, fieldErrors: prepared.fieldErrors };
+    return failFields(prepared.fieldErrors);
   }
 
   let actionId: string;
   try {
     actionId = await withStoredPhotos(prepared.photos, () =>
       db.transaction(async (tx) => {
+        if (loggedDrive) await recordAttendance(tx, loggedDrive.id, attendeeIds);
         const [action] = await tx
           .insert(ecoAction)
-          .values({ ...parsed.data, userId: user.id })
+          .values({ ...parsed.data, userId: user.id, driveId: loggedDrive?.id })
           .returning({ id: ecoAction.id });
         await attachPhotos(tx, action!.id, prepared.photos);
         return { result: action!.id, replacedKeys: [] };
@@ -118,13 +154,13 @@ async function lockPendingAction(tx: Transaction, actionId: string, userId: stri
 export async function savePhotos(_state: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   const id = actionIdSchema.safeParse(formData.get("actionId"));
-  if (!id.success) return { status: "error", message: "This action no longer exists." };
+  if (!id.success) return fail("This action no longer exists.");
 
   const prepared = await preparePhotos(formData);
   if (!prepared.ok) {
-    return { status: "error", message: CHECK_FIELDS, fieldErrors: prepared.fieldErrors };
+    return failFields(prepared.fieldErrors);
   }
-  if (prepared.photos.length === 0) return { status: "error", message: "Choose a photo first." };
+  if (prepared.photos.length === 0) return fail("Choose a photo first.");
 
   try {
     await withStoredPhotos(prepared.photos, () =>
@@ -140,7 +176,7 @@ export async function savePhotos(_state: FormState, formData: FormData): Promise
     );
   } catch (error) {
     if (error instanceof NotEditableError) {
-      return { status: "error", message: "Photos can only be changed while an action is pending." };
+      return fail("Photos can only be changed while an action is pending.");
     }
     return describePhotoFailure(error);
   }

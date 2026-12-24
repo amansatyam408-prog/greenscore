@@ -1,23 +1,48 @@
 "use client";
 
 import { useState } from "react";
-import { ActionIcon } from "@/components/action-icon";
+import { ActionTypeField } from "@/components/action-type-field";
 import { LocationPicker, type Pin } from "@/components/map/location-picker";
 import { PhotoFields } from "@/components/photo-fields";
 import { Button } from "@/components/ui/button";
 import { Field, FormMessage, inputClass } from "@/components/ui/field";
-import { ACTION_TYPE_DETAILS, ACTION_TYPES, type ActionType } from "@/lib/action-types";
+import type { ActionType } from "@/lib/action-types";
 import { calculatePoints } from "@/lib/scoring";
 import { useFormAction } from "@/lib/use-form-action";
 import { MAX_PARTICIPANTS } from "@/lib/validation";
 import { createAction } from "@/server/actions/eco-actions";
+import type { DriveToLog } from "@/server/queries/drives";
+import { AttendanceField } from "./attendance-field";
 
-export function ActionForm({ today, earliestDate }: { today: string; earliestDate: string }) {
+export function ActionForm({
+  today,
+  earliestDate,
+  drive,
+}: {
+  today: string;
+  earliestDate: string;
+  /** Set when an organiser logs a drive. Its type and date are already known. */
+  drive: DriveToLog | null;
+}) {
   const { state, onSubmit, isPending } = useFormAction(createAction);
-  const [type, setType] = useState<ActionType | null>(null);
+  const [type, setType] = useState<ActionType | null>(drive?.type ?? null);
   const [participants, setParticipants] = useState("1");
-  const [pin, setPin] = useState<Pin | null>(null);
+  const [pin, setPin] = useState<Pin | null>(
+    drive && {
+      latitude: drive.latitude,
+      longitude: drive.longitude,
+      source: "map",
+      accuracy: null,
+    },
+  );
+  const [attendees, setAttendees] = useState<ReadonlySet<string>>(new Set());
   const [isPreparingPhoto, setIsPreparingPhoto] = useState(false);
+
+  function changeAttendees(next: ReadonlySet<string>) {
+    setAttendees(next);
+    // People without an account can raise this number, but it can't be below the ticked ones.
+    setParticipants((current) => String(Math.max(Number(current) || 1, next.size + 1)));
+  }
 
   const errorFor = (field: string) => state.fieldErrors?.[field]?.[0];
   const points = type && calculatePoints({ type, participants: Number(participants) || 1 });
@@ -31,40 +56,16 @@ export function ActionForm({ today, earliestDate }: { today: string; earliestDat
       <div className="grid gap-6 rounded-panel border border-line bg-surface p-5 sm:p-7">
         {state.message && <FormMessage tone="error">{state.message}</FormMessage>}
 
-        <fieldset aria-describedby={errorFor("type") ? "type-error" : undefined}>
-          <legend className="mb-2 font-semibold">What did you do?</legend>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {ACTION_TYPES.map((option) => (
-              <label
-                key={option}
-                className="flex cursor-pointer items-start gap-3 rounded-control border border-line p-3 hover:border-muted has-checked:border-leaf has-checked:bg-leaf-soft has-focus-visible:outline-3 has-focus-visible:outline-marigold"
-              >
-                <input
-                  type="radio"
-                  name="type"
-                  value={option}
-                  checked={type === option}
-                  onChange={() => setType(option)}
-                  className="sr-only"
-                />
-                <span className="mt-0.5 text-leaf">
-                  <ActionIcon type={option} />
-                </span>
-                <span>
-                  <span className="block font-semibold">{ACTION_TYPE_DETAILS[option].label}</span>
-                  <span className="block text-sm text-muted">
-                    {ACTION_TYPE_DETAILS[option].description}
-                  </span>
-                </span>
-              </label>
-            ))}
-          </div>
-          {errorFor("type") && (
-            <p id="type-error" className="mt-1.5 text-sm font-medium text-clay">
-              {errorFor("type")}
-            </p>
-          )}
-        </fieldset>
+        {drive ? (
+          <AttendanceField drive={drive} attendees={attendees} onChange={changeAttendees} />
+        ) : (
+          <ActionTypeField
+            legend="What did you do?"
+            value={type}
+            onChange={setType}
+            error={errorFor("type")}
+          />
+        )}
 
         <Field
           id="description"
@@ -90,7 +91,13 @@ export function ActionForm({ today, earliestDate }: { today: string; earliestDat
           error={errorFor("locationName")}
         >
           {(props) => (
-            <input {...props} name="locationName" maxLength={120} className={inputClass} />
+            <input
+              {...props}
+              name="locationName"
+              maxLength={120}
+              defaultValue={drive?.locationName}
+              className={inputClass}
+            />
           )}
         </Field>
 
@@ -101,7 +108,12 @@ export function ActionForm({ today, earliestDate }: { today: string; earliestDat
         />
 
         <div className="grid gap-6 sm:grid-cols-2">
-          <Field id="occurredOn" label="Date" error={errorFor("occurredOn")}>
+          <Field
+            id="occurredOn"
+            label="Date"
+            hint={drive ? "The day of the drive." : undefined}
+            error={errorFor("occurredOn")}
+          >
             {(props) => (
               <input
                 {...props}
@@ -109,7 +121,8 @@ export function ActionForm({ today, earliestDate }: { today: string; earliestDat
                 name="occurredOn"
                 min={earliestDate}
                 max={today}
-                defaultValue={today}
+                defaultValue={drive?.date ?? today}
+                readOnly={drive !== null}
                 className={inputClass}
               />
             )}
@@ -161,6 +174,7 @@ export function ActionForm({ today, earliestDate }: { today: string; earliestDat
         <p className="mt-1 text-6xl heading text-leaf figures" aria-live="polite">
           {points ? `+${points.total}` : "0"}
         </p>
+        {drive && <p className="text-muted">for you and everyone you ticked</p>}
         <dl className="mt-3 grid gap-1 border-t border-line pt-3 text-muted">
           <div className="flex justify-between">
             <dt>Action</dt>
