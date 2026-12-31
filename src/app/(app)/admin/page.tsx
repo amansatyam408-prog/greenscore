@@ -24,6 +24,8 @@ function describeChange({ event, details, subjectName }: AuditEntry): string {
       return `changed ${subjectName ?? "a deleted user"} from ${details.from} to ${details.to}`;
     case "drive_cancelled":
       return `cancelled the drive "${details.title}": ${details.reason}`;
+    case "action_removed":
+      return `removed "${details.title}": ${details.reason}`;
     case "reward_added":
       return `added the reward "${details.title}"`;
     case "reward_hidden":
@@ -153,7 +155,10 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
           </ul>
         ) : (
           <EmptyState title="No changes yet">
-            <p>Changes to roles, drives and rewards are recorded here with who made them.</p>
+            <p>
+              Changes to roles, drives, rewards and removed actions are recorded here with who made
+              them.
+            </p>
           </EmptyState>
         )}
       </Panel>

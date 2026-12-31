@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FormMessage, inputClass } from "@/components/ui/field";
@@ -11,17 +12,21 @@ type AuthResult = { error: { message?: string; status: number } | null };
 
 export function LoginForm({
   redirectPath,
+  initialError,
+  isAccountDeleted,
   isGoogleEnabled,
   isPasswordEnabled,
   showDemoAccounts,
 }: {
   redirectPath: string;
+  initialError?: string;
+  isAccountDeleted: boolean;
   isGoogleEnabled: boolean;
   isPasswordEnabled: boolean;
   showDemoAccounts: boolean;
 }) {
   const [mode, setMode] = useState<"signIn" | "signUp">("signIn");
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState(initialError);
   const [isPending, setIsPending] = useState(false);
   const isSignUp = mode === "signUp";
 
@@ -68,6 +73,9 @@ export function LoginForm({
       <h1 className="text-4xl heading">{isSignUp ? "Create an account" : "Sign in"}</h1>
 
       <div className="mt-6 grid gap-5">
+        {isAccountDeleted && (
+          <FormMessage tone="success">Your account and its photos are deleted.</FormMessage>
+        )}
         {error && <FormMessage tone="error">{error}</FormMessage>}
 
         {isGoogleEnabled && (
@@ -75,7 +83,13 @@ export function LoginForm({
             variant="outline"
             disabled={isPending}
             onClick={() =>
-              run(() => authClient.signIn.social({ provider: "google", callbackURL: redirectPath }))
+              run(() =>
+                authClient.signIn.social({
+                  provider: "google",
+                  callbackURL: redirectPath,
+                  errorCallbackURL: `/login?next=${encodeURIComponent(redirectPath)}`,
+                }),
+              )
             }
           >
             Continue with Google
@@ -151,6 +165,20 @@ export function LoginForm({
 
         {!isGoogleEnabled && !isPasswordEnabled && (
           <FormMessage tone="error">Sign-in isn&apos;t set up on this server yet.</FormMessage>
+        )}
+
+        {(isGoogleEnabled || isPasswordEnabled) && (
+          <p className="text-sm text-muted">
+            By creating an account, you confirm that you&apos;re 18 or older and accept the{" "}
+            <Link href="/terms" className="underline">
+              terms
+            </Link>{" "}
+            and{" "}
+            <Link href="/privacy" className="underline">
+              privacy notice
+            </Link>
+            .
+          </p>
         )}
 
         {showDemoAccounts && (

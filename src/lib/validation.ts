@@ -165,6 +165,15 @@ export const createDriveSchema = z
     }
   });
 
+export const removeActionSchema = z.object({
+  actionId: z.uuid(),
+  reason: z
+    .string()
+    .trim()
+    .min(10, "Write at least 10 characters, so other admins know why")
+    .max(300, "Keep it under 300 characters"),
+});
+
 export const cancelDriveSchema = z.object({
   driveId: z.uuid(),
   reason: z

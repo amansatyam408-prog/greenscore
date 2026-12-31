@@ -29,7 +29,9 @@ test("uploads pass the bytes to fetch, so Content-Length is sent", async () => {
   const { savePhotoFiles } = await loadStorage();
   await savePhotoFiles("evidence/1", files);
 
-  const [url, init] = fetchMock.mock.calls[0]!;
+  // The full photo and its thumbnail are sent at the same time, in either order.
+  const upload = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/full.webp"));
+  const [url, init] = upload!;
   expect(url).toBe("https://storage.test/evidence/evidence/1/full.webp");
   expect(init?.body).toEqual(new Uint8Array(files.full));
   expect(new Headers(init?.headers).get("authorization")).toContain("AWS4-HMAC-SHA256");

@@ -164,15 +164,17 @@ export function readPhotoFile(storageKey: string, size: PhotoSize) {
   return getStorage().get(objectKey(storageKey, size));
 }
 
-/** Never throws: a leftover file is harmless, and the user's change has already been saved. */
+/** Never throws, because the change that made the files unreachable has already been saved. */
 export async function deletePhotoFiles(storageKeys: string[]): Promise<void> {
-  const results = await Promise.allSettled(
-    storageKeys.flatMap((storageKey) => [
-      getStorage().delete(objectKey(storageKey, "full")),
-      getStorage().delete(objectKey(storageKey, "thumbnail")),
-    ]),
-  );
-  for (const result of results) {
-    if (result.status === "rejected") console.error("Could not delete a photo", result.reason);
-  }
+  const keys = storageKeys.flatMap((storageKey) => [
+    objectKey(storageKey, "full"),
+    objectKey(storageKey, "thumbnail"),
+  ]);
+  const results = await Promise.allSettled(keys.map((key) => getStorage().delete(key)));
+  results.forEach((result, index) => {
+    // The key is logged, so the file can still be removed by hand.
+    if (result.status === "rejected") {
+      console.error(`Could not delete photo ${keys[index]}`, result.reason);
+    }
+  });
 }

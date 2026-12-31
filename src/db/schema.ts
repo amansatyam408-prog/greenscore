@@ -390,6 +390,7 @@ export const certificate = pgTable(
 type AuditEvent =
   | "role_changed"
   | "drive_cancelled"
+  | "action_removed"
   | "reward_added"
   | "reward_hidden"
   | "reward_shown"

@@ -300,7 +300,7 @@ try {
     for (const person of people) {
       const id = randomUUID();
       userIds.set(person.email, id);
-      await tx.insert(schema.user).values({ id, emailVerified: true, ...person });
+      await tx.insert(schema.user).values({ id, ...person });
       await tx.insert(schema.account).values({
         id: randomUUID(),
         accountId: id,

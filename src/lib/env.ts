@@ -27,6 +27,8 @@ const schema = z.object({
   AWS_ACCESS_KEY_ID: optionalString,
   AWS_SECRET_ACCESS_KEY: optionalString,
   PHOTO_BUCKET: optionalString.transform((name) => name ?? "evidence"),
+  /** Shown on the privacy and terms pages, and used to report photos. */
+  CONTACT_EMAIL: optionalString.pipe(z.email().optional()),
   PREVIEW_HOSTS: z
     .string()
     .default("")

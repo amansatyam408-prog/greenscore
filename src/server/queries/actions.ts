@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq, exists, inArray, or, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, inArray, max, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import {
   driveParticipant,
@@ -27,7 +27,11 @@ const actionColumns = {
   participants: ecoAction.participants,
   status: ecoAction.status,
   createdAt: ecoAction.createdAt,
-  points: pointEntry.points,
+  // Everyone on the list of a drive gets the same points.
+  points: sql<number | null>`(${db
+    .select({ points: max(pointEntry.points) })
+    .from(pointEntry)
+    .where(eq(pointEntry.actionId, ecoAction.id))})`,
   authorId: user.id,
   authorName: user.name,
   authorIsPublic: user.isPublic,
@@ -48,10 +52,6 @@ export async function selectActions({
     .select(actionColumns)
     .from(ecoAction)
     .innerJoin(user, eq(user.id, ecoAction.userId))
-    .leftJoin(
-      pointEntry,
-      and(eq(pointEntry.actionId, ecoAction.id), eq(pointEntry.userId, ecoAction.userId)),
-    )
     .where(where)
     .orderBy(...orderBy)
     .limit(limit);

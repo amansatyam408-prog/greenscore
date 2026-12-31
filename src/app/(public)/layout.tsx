@@ -38,6 +38,12 @@ export default async function PublicLayout({ children }: { children: ReactNode }
             <Link href="/verify" className="hover:underline">
               Check a certificate
             </Link>
+            <Link href="/privacy" className="hover:underline">
+              Privacy
+            </Link>
+            <Link href="/terms" className="hover:underline">
+              Terms
+            </Link>
           </nav>
         </div>
       </footer>

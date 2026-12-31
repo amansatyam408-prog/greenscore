@@ -34,6 +34,17 @@ export default async function MorePage() {
             ))}
         </ul>
       </Panel>
+      <nav aria-label="About" className="mt-5 flex flex-wrap gap-x-6 gap-y-2 font-medium">
+        <Link href="/how-it-works" className="hover:underline">
+          Rules and points
+        </Link>
+        <Link href="/privacy" className="hover:underline">
+          Privacy
+        </Link>
+        <Link href="/terms" className="hover:underline">
+          Terms
+        </Link>
+      </nav>
       <SignOutButton className={buttonClass("outline", "mt-5 w-full")} />
     </>
   );

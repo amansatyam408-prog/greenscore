@@ -11,12 +11,13 @@ import { ACTION_TYPE_DETAILS } from "@/lib/action-types";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { getPhotoLabel, type LocationSource } from "@/lib/evidence";
 import { distanceBetween, formatDistance } from "@/lib/geo";
-import type { Role } from "@/lib/roles";
+import { hasRole, type Role } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
 import { getActionForViewer, type ActionDetails } from "@/server/queries/actions";
 import { WithdrawButton } from "../withdraw-button";
 import { AppealForm } from "./appeal-form";
 import { PhotoForm } from "./photo-form";
+import { RemoveForm } from "./remove-form";
 import { ReviewHistory } from "./review-history";
 import { ReviewPanel } from "./review-panel";
 
@@ -205,6 +206,7 @@ export default async function ActionPage({ params, searchParams }: PageProps<"/a
             </dl>
           </Panel>
           {canEdit && <WithdrawButton actionId={action.id} />}
+          {hasRole(user.role as Role, "admin") && <RemoveForm actionId={action.id} />}
         </div>
       </div>
     </>
